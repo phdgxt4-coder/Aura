@@ -2342,7 +2342,7 @@ var AuraSheet = (function () {
         '</section>' +
         '<section class="set-group"><h4>عن التطبيق</h4>' +
         '<p class="about">Aura — مشغّل أغاني وفيديوهات عربي. يعمل أوفلاين، بدون حسابات، وكل حاجة بتتخزن على جهازك.</p>' +
-        '<div class="set-row"><span>الإصدار</span><b>2.2.1</b></div>' +
+        '<div class="set-row"><span>الإصدار</span><b>2.3.0</b></div>' +
         '<div class="set-row"><span>المكتبة</span><b id="stCount">0</b></div>' +
         '<button class="set-danger" data-act="reset" type="button">مسح بياناتي من التطبيق</button>' +
         '</section>',
@@ -2366,7 +2366,8 @@ var AuraSheet = (function () {
             var curQ = (location.search.match(/[?&]quality=(high|balanced|low)/) || [])[1] || 'auto';
             var nq = qs[(qs.indexOf(curQ) + 1) % qs.length];
             AuraData.setSetting('quality', nq);
-            var url = location.pathname + (nq === 'auto' ? '' : '?quality=' + nq);
+            var sp2 = new URLSearchParams(location.search); if (nq === 'auto') sp2.delete('quality'); else sp2.set('quality', nq);
+            var url = location.pathname + (sp2.toString() ? '?' + sp2.toString() : '') + location.hash;
             location.replace(url);
           } else if (act === 'speed') {
             var sp = [1, 1.25, 1.5, 2, 0.75, 0.5];
@@ -2719,7 +2720,7 @@ resizeCanvases();
   document.body.appendChild(stack);
   function toast(msg) {
     var t = document.createElement('div');
-    t.className = 'toast'; t.setAttribute('role', 'status');
+    t.className = 'toast';
     t.innerHTML = '<span class="dot"></span><span></span>';
     t.lastChild.textContent = msg;
     stack.appendChild(t);
@@ -4077,7 +4078,7 @@ listenMedia('loadedmetadata', function () {
     return (h >>> 0).toString(36);
   }
   function stored() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
-  function save(v) { try { localStorage.setItem(KEY, hash(v)); } catch (e) {} }
+  function save(v) { try { localStorage.setItem(KEY, hash(v)); return localStorage.getItem(KEY) === hash(v); } catch (e) { return false; } }
 
   function bridgeAdmin() {
     try { var B = window.parent !== window ? window.parent.__auraBridge : null; return B ? !!B.admin() : null; } catch (e) { return null; }
@@ -4104,7 +4105,10 @@ listenMedia('loadedmetadata', function () {
     function go() {
       var v = inp.value.trim();
       if (v.length < 4) { try { window.toast('الرمز ٤ أرقام على الأقل'); } catch (e) {} return; }
-      if (first) { save(v); granted = true; close(); cb(); return; }
+      if (first) {
+        if (!save(v)) { try { window.toast('مش قادر أحفظ الرمز على الجهاز (وضع خاص؟). جرّب تاني.'); } catch (e) {} return; }
+        granted = true; close(); cb(); return;
+      }
       if (hash(v) === stored()) { granted = true; close(); cb(); }
       else { inp.value = ''; try { window.toast('الرمز غلط'); } catch (e) {} }
     }
