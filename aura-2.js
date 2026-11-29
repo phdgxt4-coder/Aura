@@ -841,7 +841,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.2.1';
+  var VERSION = '2.3.0';
   var REPO = 'https://github.com/phdgxt4-coder/Aura';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
@@ -879,7 +879,7 @@
     {
       h: 'الخصوصية',
       p: 'ملفاتك وإعداداتك بتفضل على جهازك (IndexedDB و localStorage). مفيش حساب، مفيش رفع لملفاتك، ومفيش تتبّع أو تحليلات من التطبيق نفسه.',
-      p2: 'وفي حاجات بتيجي من بره: الخط من Google Fonts، خلفية الأرض من jsDelivr، مكتبة hls.js من cdnjs، ولو فتحت رابط يوتيوب أو فيميو الفيديو بيشتغل من عندهم. السيرفرات دي بتشوف الـ IP بتاعك زي أي موقع بتزوره.'
+      p2: 'وفي حاجات بتيجي من بره: الخط من Google Fonts، خلفية الأرض من jsDelivr، مكتبة hls.js من cdnjs، ولو فتحت رابط يوتيوب أو فيميو الفيديو بيشتغل من عندهم. وصفحة "جديد من المطوّر" بتجيب محتوى المطوّر (نصوص وصور وفيديو) من مستضيف المستودع، وبتحفظ آخر نسخة على جهازك. السيرفرات دي كلها بتشوف الـ IP بتاعك زي أي موقع بتزوره.'
     },
     {
       h: 'الشروط',
@@ -1069,6 +1069,247 @@
   else addMenu();
 })();
 
+
+/* ======================================================================
+   Aura - Discover / Updates screen (Developer feed UI only)
+   This file only DRAWS. The feed data layer (fetch feed.json, cache,
+   offline) belongs to the lead. Contract:
+
+     AuraDiscover.setState({
+       status:   'loading' | 'ready' | 'offline' | 'error',
+       items:    [{ id, type:'video'|'image'|'text', title, body, date,
+                    thumb, src, url, duration }],       // thumb/src/url: https only
+       updatedAt: ms timestamp of the data shown,
+       fromCache: true when items come from the offline cache
+     })
+     AuraDiscover.onRefresh(fn)   - fn() runs when the user taps refresh/retry
+     document event 'aura:discover-open' (detail = item, cancelable) - the app
+       may play a video itself; if nobody calls preventDefault the item's url
+       opens in a new tab.
+     window.openDiscover() opens the screen. */
+(function () {
+  'use strict';
+  var root = document.documentElement;
+  var page = null, open = false, lastFocus = null, inerted = [];
+  var state = { status: 'loading', items: [], updatedAt: 0, fromCache: false };
+  var filter = 'all', refreshFn = null;
+  var SEEN = 'aura_disc_seen';
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function safeUrl(u) { return typeof u === 'string' && /^https:\/\//i.test(u) ? u : ''; }
+  function toArabicDigits(n) { return String(n).replace(/\d/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; }); }
+
+  function ago(ts) {
+    if (!ts) return '';
+    var s = Math.max(0, (Date.now() - ts) / 1000);
+    if (s < 60) return 'دلوقتي';
+    if (s < 3600) { var m = Math.floor(s / 60); return 'من ' + toArabicDigits(m) + (m === 1 ? ' دقيقة' : m === 2 ? ' دقيقتين' : m < 11 ? ' دقايق' : ' دقيقة'); }
+    if (s < 86400) { var h = Math.floor(s / 3600); return 'من ' + (h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : toArabicDigits(h) + (h < 11 ? ' ساعات' : ' ساعة')); }
+    var d = Math.floor(s / 86400);
+    return 'من ' + (d === 1 ? 'يوم' : d === 2 ? 'يومين' : toArabicDigits(d) + (d < 11 ? ' أيام' : ' يوم'));
+  }
+  function dateText(v) {
+    var t = typeof v === 'number' ? v : Date.parse(v);
+    if (!t || isNaN(t)) return '';
+    try { return new Date(t).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return ''; }
+  }
+  function dur(sec) {
+    sec = Math.round(Number(sec) || 0);
+    if (!sec) return '';
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return toArabicDigits(m + ':' + (s < 10 ? '0' : '') + s);
+  }
+
+  var ICON = {
+    x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+    refresh: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>',
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
+    off: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 8.8A9 9 0 0 0 4 11.5M2 8.8A14 14 0 0 1 9 5.4M12.5 6.1A14 14 0 0 1 22 8.8M16.5 12A9 9 0 0 1 20 14M10 15.5a4 4 0 0 1 4 0M12 19h.01"/></svg>',
+    box: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/></svg>',
+    warn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2zM12 10v5M12 18h.01"/></svg>',
+    spark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>'
+  };
+
+  var FILTERS = [['all', 'الكل'], ['video', 'فيديو'], ['image', 'صور'], ['text', 'أخبار']];
+
+  function card(it, i) {
+    var type = it.type === 'video' || it.type === 'image' ? it.type : 'text';
+    var thumb = safeUrl(it.thumb) || (type === 'image' ? safeUrl(it.src) : '');
+    var h = '<article class="au-dc au-dc-' + type + '" data-i="' + i + '">';
+    if (type !== 'text') {
+      h += '<button type="button" class="au-dc-media" data-open="' + i + '" aria-label="' + esc((type === 'video' ? 'شغّل: ' : 'افتح: ') + (it.title || '')) + '">';
+      h += thumb ? '<img src="' + esc(thumb) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">' : '<span class="au-dc-ph" aria-hidden="true">' + ICON.spark + '</span>';
+      if (type === 'video') {
+        h += '<span class="au-dc-play" aria-hidden="true">' + ICON.play + '</span>';
+        if (dur(it.duration)) h += '<span class="au-dc-dur">' + dur(it.duration) + '</span>';
+      }
+      h += '</button>';
+    }
+    h += '<div class="au-dc-body">';
+    h += '<div class="au-dc-meta"><span class="au-dc-tag">' + (type === 'video' ? 'فيديو' : type === 'image' ? 'صورة' : 'خبر') + '</span>';
+    if (dateText(it.date)) h += '<time>' + esc(dateText(it.date)) + '</time>';
+    h += '</div>';
+    if (it.title) h += '<h3>' + esc(it.title) + '</h3>';
+    if (it.body) h += '<p>' + esc(it.body) + '</p>';
+    if (type === 'text' && safeUrl(it.url)) h += '<button type="button" class="au-dc-more" data-open="' + i + '">افتح الرابط</button>';
+    h += '</div></article>';
+    return h;
+  }
+
+  function skeleton() {
+    var s = '';
+    for (var i = 0; i < 3; i++) s += '<div class="au-dc au-dc-sk" aria-hidden="true"><div class="au-dc-media"></div><div class="au-dc-body"><i></i><i class="w"></i><i class="n"></i></div></div>';
+    return '<div class="au-dc-list" role="status" aria-label="بيحمّل">' + s + '</div>';
+  }
+
+  function emptyBox(icon, title, text, btn) {
+    return '<div class="au-dc-empty"><span class="au-dc-eico" aria-hidden="true">' + icon + '</span><h3>' + esc(title) + '</h3><p>' + esc(text) + '</p>' +
+      (btn ? '<button type="button" class="au-about-btn" data-refresh>' + esc(btn) + '</button>' : '') + '</div>';
+  }
+
+  function render() {
+    if (!page) return;
+    var body = page.querySelector('.au-dc-content'), banner = page.querySelector('.au-dc-banner');
+    var items = state.items || [], st = state.status;
+    var shown = items.filter(function (it) { return filter === 'all' || (it.type || 'text') === filter; });
+    var b = '';
+    if (st === 'offline' && items.length) b = '<span class="au-dc-bico">' + ICON.off + '</span>مفيش نت. ده آخر محتوى اتحفظ' + (state.updatedAt ? ' (' + ago(state.updatedAt) + ')' : '') + '.';
+    else if (st === 'error' && items.length) b = '<span class="au-dc-bico">' + ICON.warn + '</span>التحديث ما نفعش. بنعرض آخر نسخة محفوظة.';
+    else if (state.updatedAt && st === 'ready') b = 'آخر تحديث ' + ago(state.updatedAt);
+    banner.innerHTML = b;
+    banner.hidden = !b;
+    banner.className = 'au-dc-banner' + (st === 'ready' ? ' calm' : '');
+    page.querySelector('.au-dc-refresh').classList.toggle('spin', st === 'loading');
+    page.querySelector('.au-dc-refresh').disabled = st === 'loading';
+    page.querySelector('.au-dc-filters').hidden = !items.length;
+    body.setAttribute('aria-busy', st === 'loading' ? 'true' : 'false');
+
+    if (st === 'loading' && !items.length) body.innerHTML = skeleton();
+    else if (!items.length && st === 'offline') body.innerHTML = emptyBox(ICON.off, 'مفيش نت', 'لسه ما اتحفظش محتوى من المطوّر. اتصل بالنت مرة وهيتحفظ لما تفتح الصفحة دي.', 'جرّب تاني');
+    else if (!items.length && st === 'error') body.innerHTML = emptyBox(ICON.warn, 'مقدرناش نحمّل', 'حصلت مشكلة وإحنا بنجيب المحتوى. جرّب تاني بعد شوية.', 'جرّب تاني');
+    else if (!items.length) body.innerHTML = emptyBox(ICON.box, 'مفيش جديد دلوقتي', 'المطوّر لسه ما نشرش حاجة. لما ينشر هتلاقيها هنا.', 'حدّث');
+    else if (!shown.length) body.innerHTML = emptyBox(ICON.box, 'مفيش حاجة من النوع ده', 'جرّب نوع تاني من الفلاتر فوق.', '');
+    else body.innerHTML = '<div class="au-dc-list">' + shown.map(function (it) { return card(it, items.indexOf(it)); }).join('') + '</div>';
+    page.querySelector('.au-dc-live').textContent = st === 'loading' ? 'بيحمّل' : st === 'offline' ? 'مفيش نت' : '';
+    updateDot();
+  }
+
+  function unreadCount() {
+    var seen = 0;
+    try { seen = Number(localStorage.getItem(SEEN)) || 0; } catch (e) {}
+    return (state.items || []).filter(function (it) { var t = typeof it.date === 'number' ? it.date : Date.parse(it.date); return t && t > seen; }).length;
+  }
+  function updateDot() {
+    var b = document.getElementById('auDiscBtn');
+    if (b) b.classList.toggle('has-new', unreadCount() > 0 && !open);
+  }
+  function markSeen() { try { localStorage.setItem(SEEN, String(Date.now())); } catch (e) {} }
+
+  function build() {
+    page = document.createElement('div');
+    page.className = 'au-about au-disc';
+    page.setAttribute('role', 'dialog');
+    page.setAttribute('aria-modal', 'true');
+    page.setAttribute('aria-label', 'جديد من المطوّر');
+    page.innerHTML = '<div class="au-about-bg" aria-hidden="true"></div>' +
+      '<header class="au-about-head"><div class="au-about-title"><b>جديد من المطوّر</b><span>محتوى بينزّله المطوّر للكل. للقراءة بس</span></div>' +
+      '<div class="au-dc-acts"><button class="au-about-x au-dc-refresh" type="button" aria-label="تحديث">' + ICON.refresh + '</button>' +
+      '<button class="au-about-x au-dc-x" type="button" aria-label="إغلاق">' + ICON.x + '</button></div></header>' +
+      '<div class="au-about-scroll au-dc-scroll"><div class="au-dc-banner" hidden></div>' +
+      '<div class="au-dc-filters" role="group" aria-label="نوع المحتوى" hidden>' +
+      FILTERS.map(function (f) { return '<button type="button" data-f="' + f[0] + '" aria-pressed="' + (f[0] === 'all') + '" class="' + (f[0] === 'all' ? 'on' : '') + '">' + f[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="au-dc-content"></div>' +
+      '<p class="au-dc-note">ده المحتوى العام من المطوّر. مكتبتك الشخصية على جهازك لوحدها ومش بتتأثر.</p></div>' +
+      '<div class="au-dc-live" role="status" aria-live="polite"></div>';
+    document.body.appendChild(page);
+    page.querySelector('.au-dc-x').addEventListener('click', hide);
+    page.addEventListener('click', function (e) {
+      var t = e.target;
+      var f = t.closest && t.closest('[data-f]');
+      if (f) {
+        filter = f.getAttribute('data-f');
+        [].forEach.call(page.querySelectorAll('[data-f]'), function (n) { var on = n === f; n.classList.toggle('on', on); n.setAttribute('aria-pressed', on); });
+        render(); return;
+      }
+      if (t.closest && (t.closest('.au-dc-refresh') || t.closest('[data-refresh]'))) { if (refreshFn) refreshFn(); return; }
+      var o = t.closest && t.closest('[data-open]');
+      if (o) {
+        var it = state.items[Number(o.getAttribute('data-open'))];
+        if (!it) return;
+        var ev;
+        try { ev = new CustomEvent('aura:discover-open', { detail: it, cancelable: true }); } catch (x) { ev = null; }
+        var handled = ev ? !document.dispatchEvent(ev) : false;
+        if (!handled) { var u = safeUrl(it.url) || safeUrl(it.src); if (u) window.open(u, '_blank', 'noopener,noreferrer'); }
+      }
+    });
+  }
+
+  function trapKey(e) {
+    if (e.key === 'Escape') { e.preventDefault(); hide(); return; }
+    if (e.key !== 'Tab') return;
+    var all = [].filter.call(page.querySelectorAll('button,[href]'), function (n) { return !n.disabled && !n.hidden && n.offsetParent !== null; });
+    if (!all.length) return;
+    var a = all[0], z = all[all.length - 1];
+    if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+    else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+  }
+
+  function show() {
+    if (!page) build();
+    lastFocus = document.activeElement;
+    open = true;
+    render();
+    page.classList.add('show');
+    root.classList.add('au-about-open');
+    [].forEach.call(document.body.children, function (n) {
+      if (n === page || /^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(n.tagName) || n.hasAttribute('inert')) return;
+      n.setAttribute('inert', ''); inerted.push(n);
+    });
+    document.addEventListener('keydown', trapKey);
+    page.querySelector('.au-dc-scroll').scrollTop = 0;
+    markSeen(); updateDot();
+    if (refreshFn && state.status !== 'loading') refreshFn();
+    setTimeout(function () { var x = page.querySelector('.au-dc-x'); if (x) try { x.focus({ preventScroll: true }); } catch (e) {} }, 200);
+  }
+
+  function hide() {
+    if (!page || !open) return;
+    open = false;
+    page.classList.remove('show');
+    root.classList.remove('au-about-open');
+    inerted.forEach(function (n) { n.removeAttribute('inert'); }); inerted = [];
+    document.removeEventListener('keydown', trapKey);
+    if (lastFocus && lastFocus.focus) try { lastFocus.focus({ preventScroll: true }); } catch (e) {}
+    updateDot();
+  }
+
+  window.AuraDiscover = {
+    open: show, close: hide,
+    setState: function (s) {
+      if (!s) return;
+      if (s.status) state.status = s.status;
+      if (s.items) state.items = s.items.filter(function (x) { return x && typeof x === 'object'; });
+      if (s.updatedAt != null) state.updatedAt = s.updatedAt;
+      if (s.fromCache != null) state.fromCache = !!s.fromCache;
+      render();
+    },
+    onRefresh: function (fn) { refreshFn = typeof fn === 'function' ? fn : null; }
+  };
+  window.openDiscover = show;
+
+  function addBtn() {
+    var top = document.querySelector('.top-actions');
+    if (!top || document.getElementById('auDiscBtn')) return;
+    var b = document.createElement('button');
+    b.id = 'auDiscBtn'; b.type = 'button'; b.className = 'icon-btn au-disc-btn';
+    b.setAttribute('aria-label', 'جديد من المطوّر'); b.title = 'جديد من المطوّر';
+    b.innerHTML = ICON.spark + '<i class="au-disc-dot" aria-hidden="true"></i>';
+    b.addEventListener('click', show);
+    top.insertBefore(b, top.firstChild);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addBtn); else addBtn();
+})();
+
 ;
 /* Aura - Android back button
    Open sheets and the full screen player take one history entry each, so the
@@ -1111,4 +1352,93 @@
     else if (l === 'player' && window.closeNowPlaying) window.closeNowPlaying();
     setTimeout(function () { closing = false; }, 500);
   });
+})();
+
+;
+/* Aura - Developer feed data layer.
+   The owner publishes content by committing feed.json (and media files) to the
+   same GitHub Pages site. The app only READS it: no token, no account, no
+   write path in client code. Personal media (the on-device library) is a
+   separate mode and never touches this file.
+
+   Flow: fetch ./feed.json (same origin) -> validate -> keep a copy in
+   localStorage -> hand it to AuraDiscover. Offline or failing: show the last
+   copy with fromCache = true. */
+(function () {
+  'use strict';
+  var KEY = 'aura_feed_cache_v1';
+  var MAX_ITEMS = 60, MAX_TEXT = 600;
+  var TYPES = { video: 1, image: 1, text: 1 };
+  var busy = false;
+
+  function str(v, n) { return typeof v === 'string' ? v.slice(0, n || MAX_TEXT) : ''; }
+  /* https only. Relative paths resolve against the site, so the owner can
+     write "media/clip.mp4" in feed.json. Anything else is dropped. */
+  function safeUrl(v) {
+    if (typeof v !== 'string' || !v) return '';
+    try {
+      var u = new URL(v, location.href);
+      return u.protocol === 'https:' || (u.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(u.hostname)) ? u.href : '';
+    } catch (e) { return ''; }
+  }
+  function clean(raw) {
+    var list = raw && Array.isArray(raw.items) ? raw.items : [];
+    var out = [];
+    for (var i = 0; i < list.length && out.length < MAX_ITEMS; i++) {
+      var it = list[i];
+      if (!it || typeof it !== 'object' || !TYPES[it.type]) continue;
+      var src = safeUrl(it.src);
+      if (it.type !== 'text' && !src && !safeUrl(it.url)) continue;
+      out.push({
+        id: str(it.id, 80) || ('i' + i),
+        type: it.type,
+        title: str(it.title, 140),
+        body: str(it.body),
+        date: str(it.date, 40),
+        thumb: safeUrl(it.thumb),
+        src: src,
+        url: safeUrl(it.url) || src,
+        duration: typeof it.duration === 'number' ? it.duration : (str(it.duration, 12) || '')
+      });
+    }
+    return out;
+  }
+  function readCache() {
+    try { var c = JSON.parse(localStorage.getItem(KEY)); return c && Array.isArray(c.items) ? c : null; } catch (e) { return null; }
+  }
+  function writeCache(items, t) {
+    try { localStorage.setItem(KEY, JSON.stringify({ items: items, updatedAt: t })); } catch (e) {}
+  }
+  function push(s) { try { if (window.AuraDiscover) window.AuraDiscover.setState(s); } catch (e) {} }
+
+  function load() {
+    if (busy) return;
+    busy = true;
+    var cached = readCache();
+    if (cached) push({ status: 'loading', items: cached.items, updatedAt: cached.updatedAt, fromCache: true });
+    else push({ status: 'loading', items: [] });
+    var ctl = ('AbortController' in window) ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 12000);
+    fetch('feed.json?t=' + Date.now(), { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (j) {
+        var items = clean(j), t = Date.now();
+        writeCache(items, t);
+        push({ status: 'ready', items: items, updatedAt: t, fromCache: false });
+      })
+      .catch(function () {
+        if (cached) push({ status: navigator.onLine === false ? 'offline' : 'ready', items: cached.items, updatedAt: cached.updatedAt, fromCache: true });
+        else push({ status: navigator.onLine === false ? 'offline' : 'error', items: [] });
+      })
+      .then(function () { clearTimeout(timer); busy = false; });
+  }
+
+  function init() {
+    if (!window.AuraDiscover) return;
+    window.AuraDiscover.onRefresh(load);
+    var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 1500); };
+    idle(load);
+  }
+  window.AuraFeed = { refresh: load, _clean: clean };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
