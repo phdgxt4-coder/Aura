@@ -841,7 +841,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.3.0';
+  var VERSION = '2.3.1';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
@@ -910,7 +910,7 @@
 
     SECTIONS.forEach(function (s) {
       html += '<section class="au-about-sec au-reveal"><h3>' + esc(s.h) + '</h3>';
-      if (s.name) html += '<p class="au-about-dev" dir="ltr"><span class="au-dev-name">' + esc(s.name) + '</span></p>';
+      if (s.name) html += '<p class="au-about-dev" dir="ltr"><span class="au-dev-name" aria-hidden="true">' + esc(s.name) + '</span><span class="au-sr">MORA</span></p>';
       if (s.p) html += '<p>' + esc(s.p) + '</p>';
       if (s.p2) html += '<p>' + esc(s.p2) + '</p>';
       if (s.rows) {
@@ -1113,7 +1113,7 @@
     sec = Math.round(Number(sec) || 0);
     if (!sec) return '';
     var m = Math.floor(sec / 60), s = sec % 60;
-    return toArabicDigits(m + ':' + (s < 10 ? '0' : '') + s);
+    return m + ':' + (s < 10 ? '0' : '') + s;
   }
 
   var ICON = {
@@ -1137,7 +1137,7 @@
       h += thumb ? '<img src="' + esc(thumb) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">' : '<span class="au-dc-ph" aria-hidden="true">' + ICON.spark + '</span>';
       if (type === 'video') {
         h += '<span class="au-dc-play" aria-hidden="true">' + ICON.play + '</span>';
-        if (dur(it.duration)) h += '<span class="au-dc-dur">' + dur(it.duration) + '</span>';
+        if (dur(it.duration)) h += '<span class="au-dc-dur" dir="ltr">' + dur(it.duration) + '</span>';
       }
       h += '</button>';
     }
@@ -1232,6 +1232,7 @@
       if (o) {
         var it = state.items[Number(o.getAttribute('data-open'))];
         if (!it) return;
+        if (viewerOpen(it)) return;
         var ev;
         try { ev = new CustomEvent('aura:discover-open', { detail: it, cancelable: true }); } catch (x) { ev = null; }
         var handled = ev ? !document.dispatchEvent(ev) : false;
@@ -1241,6 +1242,7 @@
   }
 
   function trapKey(e) {
+    if (viewer && viewer.classList.contains('show')) { viewerKey(e); return; }
     if (e.key === 'Escape') { e.preventDefault(); hide(); return; }
     if (e.key !== 'Tab') return;
     var all = [].filter.call(page.querySelectorAll('button,[href]'), function (n) { return !n.disabled && !n.hidden && n.offsetParent !== null; });
@@ -1248,6 +1250,227 @@
     var a = all[0], z = all[all.length - 1];
     if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
     else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+  }
+
+  /* ---------------- full-screen viewer: swipe / next / prev ---------------- */
+  var viewer = null, vList = [], vIdx = 0, vObs = null, vAuto = true, vMuted = false;
+  var VICON = {
+    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+    up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>',
+    down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>',
+    playi: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
+    vol: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>',
+    mute: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM17 9.5l5 5M22 9.5l-5 5"/></svg>'
+  };
+
+  function vSrc(it) { return safeUrl(it.src); }
+  function playable(it) { return it && (it.type === 'video' || it.type === 'image') && (vSrc(it) || (it.type === 'image' && safeUrl(it.thumb))); }
+
+  function viewerOpen(item) {
+    var all = state.items || [];
+    vList = all.filter(function (it) { return playable(it) && (filter === 'all' || (it.type || 'text') === filter || it === item); });
+    var i = vList.indexOf(item);
+    if (i < 0) return false;
+    vIdx = i;
+    buildViewer();
+    viewer.classList.add('show');
+    viewer.setAttribute('aria-hidden', 'false');
+    var sc = viewer.querySelector('.au-dv-scroll');
+    sc.style.scrollBehavior = 'auto';
+    sc.scrollTop = i * sc.clientHeight;
+    sc.style.scrollBehavior = '';
+    wireObserver();
+    activate(i);
+    vHint();
+    setTimeout(function () { var b = viewer && viewer.querySelector('.au-dv-back'); if (b) try { b.focus({ preventScroll: true }); } catch (e) {} }, 150);
+    return true;
+  }
+
+  function buildViewer() {
+    if (viewer && viewer.parentNode) viewer.parentNode.removeChild(viewer);
+    viewer = document.createElement('div');
+    viewer.className = 'au-dv';
+    viewer.setAttribute('role', 'dialog');
+    viewer.setAttribute('aria-modal', 'true');
+    viewer.setAttribute('aria-label', 'عرض المحتوى');
+    var h = '<div class="au-dv-scroll">';
+    vList.forEach(function (it, i) {
+      var poster = safeUrl(it.thumb);
+      h += '<section class="au-dv-s" data-k="' + i + '" aria-label="' + esc(it.title || '') + '">';
+      if (it.type === 'video') h += '<video playsinline webkit-playsinline preload="none"' + (poster ? ' poster="' + esc(poster) + '"' : '') + '></video><span class="au-dv-spin" aria-hidden="true"></span>';
+      else h += '<img src="' + esc(vSrc(it) || poster) + '" alt="' + esc(it.title || '') + '" decoding="async" referrerpolicy="no-referrer" draggable="false">';
+      h += '<div class="au-dv-info">' + (it.title ? '<h3>' + esc(it.title) + '</h3>' : '') + (it.body ? '<p>' + esc(it.body) + '</p>' : '') + '</div></section>';
+    });
+    h += '</div>' +
+      '<div class="au-dv-top"><button type="button" class="au-dv-btn au-dv-back" aria-label="رجوع">' + VICON.back + '</button>' +
+      '<span class="au-dv-count"></span>' +
+      '<button type="button" class="au-dv-btn au-dv-mute" aria-label="كتم الصوت" aria-pressed="false">' + VICON.vol + '</button></div>' +
+      '<div class="au-dv-bar"><input class="au-dv-seek" type="range" min="0" max="1000" value="0" step="1" aria-label="موضع التشغيل" dir="ltr">' +
+      '<div class="au-dv-row">' +
+      '<button type="button" class="au-dv-auto on" aria-pressed="true">تشغيل تلقائي للتالي</button>' +
+      '<div class="au-dv-pn"><button type="button" class="au-dv-btn au-dv-prev" aria-label="السابق">' + VICON.up + '</button>' +
+      '<button type="button" class="au-dv-btn au-dv-pp big" aria-label="إيقاف مؤقت">' + VICON.pause + '</button>' +
+      '<button type="button" class="au-dv-btn au-dv-next" aria-label="التالي">' + VICON.down + '</button></div></div></div>' +
+      '<div class="au-dv-hint" aria-hidden="true">اسحب لفوق للتالي</div>' +
+      '<div class="au-dv-live" role="status" aria-live="polite"></div>';
+    viewer.innerHTML = h;
+    page.appendChild(viewer);
+    vAuto = true;
+    viewer.addEventListener('click', function (e) {
+      var t = e.target;
+      if (t.closest('.au-dv-back')) return viewerClose();
+      if (t.closest('.au-dv-prev')) return go(vIdx - 1);
+      if (t.closest('.au-dv-next')) return go(vIdx + 1);
+      if (t.closest('.au-dv-pp')) return toggle();
+      if (t.closest('.au-dv-mute')) { vMuted = !vMuted; applyMute(); return; }
+      var a = t.closest('.au-dv-auto');
+      if (a) { vAuto = !vAuto; a.classList.toggle('on', vAuto); a.setAttribute('aria-pressed', vAuto); return; }
+      if (t.closest('.au-dv-seek')) return;
+      if (t.closest('.au-dv-s')) toggle();
+    });
+    var sk = viewer.querySelector('.au-dv-seek');
+    sk.addEventListener('input', function () {
+      var v = curVideo();
+      if (v && v.duration) v.currentTime = v.duration * sk.value / 1000;
+    });
+  }
+
+  function curVideo() { return viewer ? viewer.querySelector('.au-dv-s[data-k="' + vIdx + '"] video') : null; }
+
+  function wireObserver() {
+    if (vObs) vObs.disconnect();
+    if (!('IntersectionObserver' in window)) return;
+    vObs = new IntersectionObserver(function (es) {
+      es.forEach(function (en) {
+        if (en.isIntersecting && en.intersectionRatio >= 0.6) {
+          var k = Number(en.target.getAttribute('data-k'));
+          if (k !== vIdx) activate(k);
+        }
+      });
+    }, { root: viewer.querySelector('.au-dv-scroll'), threshold: [0.6] });
+    [].forEach.call(viewer.querySelectorAll('.au-dv-s'), function (n) { vObs.observe(n); });
+  }
+
+  function load(k, play) {
+    var sl = viewer.querySelector('.au-dv-s[data-k="' + k + '"]');
+    var v = sl && sl.querySelector('video');
+    if (!v) return;
+    var u = vSrc(vList[k]);
+    if (!v.getAttribute('src') && u) { v.preload = play ? 'auto' : 'metadata'; v.src = u; if (!play) v.load(); }
+    if (!v._w) {
+      v._w = 1;
+      v.addEventListener('waiting', function () { sl.classList.add('wait'); });
+      v.addEventListener('playing', function () { sl.classList.remove('wait'); syncPP(); });
+      v.addEventListener('canplay', function () { sl.classList.remove('wait'); });
+      v.addEventListener('pause', syncPP);
+      v.addEventListener('timeupdate', function () { if (v === curVideo() && v.duration) viewer.querySelector('.au-dv-seek').value = Math.round(v.currentTime / v.duration * 1000); });
+      v.addEventListener('error', function () {
+        if (!v.getAttribute('src')) return;
+        sl.classList.remove('wait');
+        if (!sl.querySelector('.au-dv-err')) sl.querySelector('.au-dv-info').insertAdjacentHTML('afterbegin', '<p class="au-dv-err">الفيديو ده مش بيشتغل دلوقتي. اسحب للتالي.</p>');
+      });
+      v.addEventListener('ended', function () {
+        if (v === curVideo() && vAuto && vIdx < vList.length - 1) go(vIdx + 1);
+      });
+    }
+    v.muted = vMuted;
+  }
+
+  function unload(k) {
+    var v = viewer.querySelector('.au-dv-s[data-k="' + k + '"] video');
+    if (!v) return;
+    try { v.pause(); } catch (e) {}
+    if (v.getAttribute('src')) { v.removeAttribute('src'); v.load(); }
+  }
+
+  function activate(k) {
+    if (k < 0 || k >= vList.length) return;
+    vIdx = k;
+    for (var i = 0; i < vList.length; i++) {
+      if (i === k) continue;
+      if (Math.abs(i - k) === 1) {
+        load(i, false);
+        var nv = viewer.querySelector('.au-dv-s[data-k="' + i + '"] video');
+        if (nv) { try { nv.pause(); if (nv.currentTime) nv.currentTime = 0; } catch (e) {} }
+      } else unload(i);
+    }
+    load(k, true);
+    var v = curVideo();
+    if (v) {
+      var pr = v.play();
+      if (pr && pr.catch) pr.catch(function () { vMuted = true; applyMute(); var p2 = v.play(); if (p2 && p2.catch) p2.catch(syncPP); });
+    }
+    viewer.querySelector('.au-dv-count').textContent = toArabicDigits(k + 1) + ' من ' + toArabicDigits(vList.length);
+    viewer.querySelector('.au-dv-prev').disabled = k === 0;
+    viewer.querySelector('.au-dv-next').disabled = k === vList.length - 1;
+    viewer.querySelector('.au-dv-seek').value = 0;
+    viewer.classList.toggle('img', !v);
+    viewer.querySelector('.au-dv-live').textContent = (vList[k].title || '') + '، ' + toArabicDigits(k + 1) + ' من ' + toArabicDigits(vList.length);
+    applyMute(); syncPP();
+  }
+
+  function go(k) {
+    if (k < 0 || k >= vList.length) return;
+    var sc = viewer.querySelector('.au-dv-scroll');
+    var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    try { sc.scrollTo({ top: k * sc.clientHeight, behavior: reduce ? 'auto' : 'smooth' }); } catch (e) { sc.scrollTop = k * sc.clientHeight; }
+    activate(k);
+  }
+
+  function toggle() {
+    var v = curVideo();
+    if (!v) return;
+    if (v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } else v.pause();
+  }
+  function syncPP() {
+    if (!viewer) return;
+    var v = curVideo(), b = viewer.querySelector('.au-dv-pp');
+    var paused = !v || v.paused;
+    viewer.classList.toggle('paused', !!(v && paused));
+    b.innerHTML = paused ? VICON.playi : VICON.pause;
+    b.setAttribute('aria-label', paused ? 'تشغيل' : 'إيقاف مؤقت');
+    b.disabled = !v;
+  }
+  function applyMute() {
+    if (!viewer) return;
+    var b = viewer.querySelector('.au-dv-mute');
+    b.innerHTML = vMuted ? VICON.mute : VICON.vol;
+    b.setAttribute('aria-pressed', vMuted);
+    b.setAttribute('aria-label', vMuted ? 'شغّل الصوت' : 'كتم الصوت');
+    var v = curVideo(); if (v) v.muted = vMuted;
+  }
+  function vHint() {
+    var h = viewer.querySelector('.au-dv-hint');
+    var shown = false; try { shown = localStorage.getItem('aura_disc_hint') === '1'; } catch (e) {}
+    if (shown || vList.length < 2) { h.hidden = true; return; }
+    h.classList.add('show');
+    setTimeout(function () { h.classList.remove('show'); }, 2600);
+    try { localStorage.setItem('aura_disc_hint', '1'); } catch (e) {}
+  }
+
+  function viewerClose(silent) {
+    if (!viewer || !viewer.classList.contains('show')) return;
+    if (vObs) vObs.disconnect();
+    [].forEach.call(viewer.querySelectorAll('video'), function (v) { try { v.pause(); } catch (e) {} v.removeAttribute('src'); v.load(); });
+    viewer.classList.remove('show');
+    viewer.setAttribute('aria-hidden', 'true');
+    if (!silent && page) { var b = page.querySelector('.au-dc-x'); if (b) try { b.focus({ preventScroll: true }); } catch (e) {} }
+  }
+
+  function viewerKey(e) {
+    var k = e.key;
+    if (k === 'Escape') { e.preventDefault(); viewerClose(); }
+    else if (k === 'ArrowDown' || k === 'PageDown') { e.preventDefault(); go(vIdx + 1); }
+    else if (k === 'ArrowUp' || k === 'PageUp') { e.preventDefault(); go(vIdx - 1); }
+    else if (k === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); toggle(); }
+    else if (k === 'Tab') {
+      var all = [].filter.call(viewer.querySelectorAll('button,input'), function (n) { return !n.disabled && n.offsetParent !== null; });
+      if (!all.length) return;
+      var a = all[0], z = all[all.length - 1];
+      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+      else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+    }
   }
 
   function show() {
@@ -1270,6 +1493,7 @@
 
   function hide() {
     if (!page || !open) return;
+    viewerClose(true);
     open = false;
     page.classList.remove('show');
     root.classList.remove('au-about-open');
@@ -1308,45 +1532,62 @@
 
 ;
 /* Aura - Android back button
-   Open sheets and the full screen player take one history entry each, so the
-   system back gesture closes them instead of leaving the app. */
+   Every open layer (sheet, full screen player, About, developer feed, feed
+   viewer) owns one history entry, so the system Back gesture closes the top
+   layer instead of leaving the app.
+   Invariant: number of pushed entries == number of open layers. When a layer
+   closes by itself (button, Escape) the extra entry is popped after a short
+   settle delay; if another layer opened in that time (sheet to sheet) nothing
+   is popped, so a swap never closes the new sheet. */
 (function () {
   'use strict';
-  var depth = 0, closing = false;
+  var root = document.documentElement;
+  var depth = 0, selfBack = 0, wasOpen = {}, timer = 0;
 
-  function topLayer() {
-    if (document.querySelector('.sheet-bg')) return 'sheet';
-    if (document.documentElement.classList.contains('np-open')) return 'player';
-    return '';
-  }
-  function push() { try { history.pushState({ aura: ++depth }, ''); } catch (e) {} }
+  function clickIn(sel) { var b = document.querySelector(sel); if (b) b.click(); }
+  /* top first */
+  var LAYERS = [
+    { n: 'viewer',   open: function () { return !!document.querySelector('.au-dv.show'); },
+      close: function () { clickIn('.au-dv .au-dv-back'); } },
+    { n: 'sheet',    open: function () { return !!document.querySelector('.sheet-bg'); },
+      close: function () { if (window.AuraSheet) AuraSheet.close(); } },
+    { n: 'discover', open: function () { return !!document.querySelector('.au-disc.show'); },
+      close: function () { if (window.AuraDiscover) AuraDiscover.close(); } },
+    { n: 'about',    open: function () { return !!document.querySelector('.au-about.show:not(.au-disc)'); },
+      close: function () { clickIn('.au-about.show:not(.au-disc) .au-about-x'); } },
+    { n: 'player',   open: function () { return root.classList.contains('np-open'); },
+      close: function () { if (window.closeNowPlaying) window.closeNowPlaying(); } }
+  ];
 
-  new MutationObserver(function (muts) {
-    muts.forEach(function (m) {
-      [].forEach.call(m.addedNodes, function (n) {
-        if (n.nodeType === 1 && n.classList.contains('sheet-bg')) push();
-      });
-      [].forEach.call(m.removedNodes, function (n) {
-        if (n.nodeType === 1 && n.classList.contains('sheet-bg') && !closing && depth > 0) { depth--; try { history.back(); } catch (e) {} }
-      });
+  function openCount() { var c = 0; LAYERS.forEach(function (l) { if (l.open()) c++; }); return c; }
+
+  function scan() {
+    LAYERS.forEach(function (l) {
+      var o = l.open();
+      if (o && !wasOpen[l.n]) { try { history.pushState({ aura: ++depth }, ''); } catch (e) {} }
+      wasOpen[l.n] = o;
     });
-  }).observe(document.body, { childList: true });
+    clearTimeout(timer);
+    timer = setTimeout(settle, 140);
+  }
+  function settle() {
+    var n = openCount();
+    while (depth - selfBack > n) { selfBack++; try { history.back(); } catch (e) { selfBack--; depth--; } }
+  }
 
-  new MutationObserver(function () {
-    var open = document.documentElement.classList.contains('np-open');
-    if (open && !back.was) { back.was = true; push(); }
-    else if (!open && back.was) { back.was = false; if (!closing && depth > 0) { depth--; try { history.back(); } catch (e) {} } }
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-  var back = { was: false };
+  var pend = 0;
+  function sched() { if (pend) return; pend = 1; requestAnimationFrame(function () { pend = 0; scan(); }); }
+  new MutationObserver(sched).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(sched).observe(root, { attributes: true, attributeFilter: ['class'] });
 
   window.addEventListener('popstate', function () {
+    if (selfBack > 0) { selfBack--; depth = Math.max(0, depth - 1); return; }
     if (depth <= 0) return;
     depth--;
-    closing = true;
-    var l = topLayer();
-    if (l === 'sheet' && window.AuraSheet) AuraSheet.close();
-    else if (l === 'player' && window.closeNowPlaying) window.closeNowPlaying();
-    setTimeout(function () { closing = false; }, 500);
+    for (var i = 0; i < LAYERS.length; i++) {
+      if (LAYERS[i].open()) { LAYERS[i].close(); break; }
+    }
+    setTimeout(scan, 60);
   });
 })();
 
