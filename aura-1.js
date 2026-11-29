@@ -1,5 +1,5 @@
 /* single app version: About and Settings read it; sw.js VERSION is aura-<this> */
-window.AURA_VERSION = '2.5.0';
+window.AURA_VERSION = '2.5.1';
 /* Aura - performance core
    Picks the quality tier for this device and watches real frame cost so the
    optional decoration can switch itself off on a slow phone. No UI in here.
@@ -318,7 +318,7 @@ var AuraData = (function () {
       n.recent = n.recent.filter(function (x) { return typeof x === 'string'; }).slice(0, 60);
       Object.keys(n.plays).forEach(function (k) { var q = n.plays[k]; if (!q || typeof q !== 'object') delete n.plays[k]; });
       if (!isFinite(n.seconds) || n.seconds < 0) n.seconds = 0;
-      if (typeof n.settings.speed === 'number') n.settings.speed = Math.min(2, Math.max(0.5, isFinite(n.settings.speed) ? n.settings.speed : 1));
+      if (n.settings.speed !== undefined) { var sp = Number(n.settings.speed); n.settings.speed = Math.min(2, Math.max(0.5, isFinite(sp) ? sp : 1)); }
       mem = n;
       save();
       return true;
@@ -3673,7 +3673,7 @@ listenMedia('loadedmetadata', function () {
   var fail=function(){if(tok!==hlsTok)return;try{loading.classList.remove('show');window.toast('تعذّر تحميل مشغّل البث')}catch(e){}};
   var s=document.getElementById('auHlsLib');
   if(s){s.addEventListener('load',go);s.addEventListener('error',fail);return}
-  s=document.createElement('script');s.id='auHlsLib';s.src='https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js';
+  s=document.createElement('script');s.id='auHlsLib';s.src='https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js';s.integrity='sha384-w6Gb3fXHb5e1LUYa/hYA5Q41bEDglN5ZPCG7Jvnoo8/X90oGnlPqBlBJCe38mEMm';s.crossOrigin='anonymous';
   s.addEventListener('load',go);s.addEventListener('error',function(){try{s.remove()}catch(e){}fail()});document.head.appendChild(s);
  }
  function titleUI(it){
