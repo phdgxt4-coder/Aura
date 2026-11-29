@@ -2901,6 +2901,60 @@ html.perf-low .au-onb-glow,html.perf-low .au-about-bg{display:none}
   font-size:1.5rem;font-weight:400;letter-spacing:.04em;color:var(--t-1);
 }
 
+/* ======================================================================
+   Discover / Updates (Developer feed UI) - reuses the .au-about shell
+   ====================================================================== */
+.au-disc-btn{position:relative}
+.au-disc-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round}
+.au-disc-dot{display:none;position:absolute;top:8px;inset-inline-end:8px;width:9px;height:9px;border-radius:50%;background:rgb(var(--err));box-shadow:0 0 0 2px #0a0d17}
+.au-disc-btn.has-new .au-disc-dot{display:block}
+.au-dc-acts{display:flex;gap:8px}
+.au-dc-acts svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.au-dc-refresh.spin svg{animation:auDcSpin 1s linear infinite}
+.au-dc-refresh:disabled{opacity:.6}
+@keyframes auDcSpin{to{transform:rotate(-360deg)}}
+.au-dc-banner{display:flex;align-items:center;gap:8px;margin:0 0 var(--sp-3);padding:10px 14px;border-radius:var(--r-sm);font-size:.82rem;line-height:1.6;
+  background:rgba(var(--warn),.12);border:1px solid rgba(var(--warn),.3);color:var(--t-1)}
+.au-dc-banner.calm{background:none;border:0;padding:0 2px;color:var(--t-3);font-size:.76rem}
+.au-dc-banner[hidden],.au-dc-filters[hidden]{display:none}
+.au-dc-bico svg{width:18px;height:18px;fill:none;stroke:rgb(var(--warn));stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+.au-dc-filters{display:flex;gap:8px;overflow-x:auto;padding:2px 0 var(--sp-3);scrollbar-width:none}
+.au-dc-filters::-webkit-scrollbar{display:none}
+.au-dc-filters button{flex:none;min-height:40px;padding:0 16px;border-radius:var(--r-pill);background:var(--s-1);border:1px solid var(--line);color:var(--t-2);font:inherit;font-size:.84rem;font-weight:700}
+.au-dc-filters button.on{background:rgba(var(--primary),.2);border-color:rgba(var(--primary),.55);color:var(--t-1)}
+.au-dc-filters button:focus-visible,.au-dc-media:focus-visible,.au-dc-more:focus-visible{outline:2px solid rgb(var(--tertiary));outline-offset:2px}
+.au-dc-list{display:flex;flex-direction:column;gap:var(--sp-4)}
+.au-dc{border-radius:var(--r-lg);overflow:hidden;background:var(--s-1);border:1px solid var(--line)}
+.au-dc-media{position:relative;display:block;width:100%;aspect-ratio:16/9;padding:0;border:0;background:var(--s-2);color:inherit;overflow:hidden;cursor:pointer}
+.au-dc-image .au-dc-media{aspect-ratio:4/3}
+.au-dc-media img{width:100%;height:100%;object-fit:cover;display:block}
+.au-dc-ph{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(135deg,rgba(var(--primary),.35),rgba(var(--tertiary),.18))}
+.au-dc-ph svg{width:40px;height:40px;fill:none;stroke:rgba(255,255,255,.8);stroke-width:1.5;stroke-linejoin:round}
+.au-dc-play{position:absolute;inset:0;margin:auto;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:rgba(8,11,20,.62);border:1px solid rgba(255,255,255,.3);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.au-dc-play svg{width:26px;height:26px;fill:#fff;transform:translateX(-1px)}
+.au-dc-dur{position:absolute;bottom:10px;inset-inline-start:10px;padding:2px 9px;border-radius:var(--r-pill);background:rgba(8,11,20,.75);font-size:.74rem;font-weight:700;color:#fff}
+.au-dc-body{padding:14px 16px 16px}
+.au-dc-meta{display:flex;align-items:center;gap:10px;margin-bottom:6px;font-size:.74rem;color:var(--t-3)}
+.au-dc-tag{padding:1px 10px;border-radius:var(--r-pill);background:rgba(var(--primary),.18);color:var(--t-1);font-weight:700}
+.au-dc-body h3{font-size:1rem;font-weight:800;line-height:1.5;margin-bottom:4px}
+.au-dc-body p{font-size:.86rem;line-height:1.85;color:var(--t-2);overflow-wrap:anywhere}
+.au-dc-more{margin-top:10px;min-height:44px;padding:0 18px;border-radius:var(--r-pill);background:var(--s-2);border:1px solid var(--line-2);color:var(--t-1);font:inherit;font-weight:700;font-size:.84rem}
+.au-dc-sk .au-dc-media{animation:auDcPulse 1.4s ease-in-out infinite}
+.au-dc-sk i{display:block;height:12px;border-radius:6px;background:var(--s-2);margin-bottom:10px;width:90%;animation:auDcPulse 1.4s ease-in-out infinite}
+.au-dc-sk i.w{width:65%}.au-dc-sk i.n{width:40%;margin-bottom:0}
+@keyframes auDcPulse{50%{opacity:.45}}
+.au-dc-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:var(--sp-7) var(--sp-4)}
+.au-dc-eico{width:68px;height:68px;border-radius:50%;display:grid;place-items:center;background:var(--s-1);border:1px solid var(--line-2);margin-bottom:6px}
+.au-dc-eico svg{width:30px;height:30px;fill:none;stroke:var(--t-2);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.au-dc-empty h3{font-size:1.02rem;font-weight:800}
+.au-dc-empty p{font-size:.86rem;line-height:1.8;color:var(--t-2);max-width:30ch}
+.au-dc-empty .au-about-btn{margin-top:10px}
+.au-dc-note{margin:var(--sp-5) 0 0;text-align:center;font-size:.76rem;line-height:1.8;color:var(--t-3)}
+.au-dc-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (min-width:700px){.au-dc-list{display:grid;grid-template-columns:1fr 1fr}}
+@media (prefers-reduced-motion:reduce){.au-dc-refresh.spin svg,.au-dc-sk i,.au-dc-sk .au-dc-media{animation:none}}
+html.light .au-disc-dot{box-shadow:0 0 0 2px #fff}
+
 /* keyboard focus ring for controls whose base style removes the outline */
 .vol-slider:focus-visible,.lib-search:focus-within,#progressBar:focus-visible{outline:2px solid var(--primary,#8ab4ff);outline-offset:3px}
 
@@ -3168,4 +3222,4 @@ html.perf-low .au-onb-glow,html.perf-low .au-about-bg{display:none}
 <script defer src="aura-1.js"></script>
 <script defer src="aura-2.js"></script>
 </body>
-</html>
+    </html>
