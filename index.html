@@ -3014,6 +3014,67 @@ input[type="range"]:focus-visible{outline:2px solid rgba(var(--primary),.9);outl
 }
 @media (prefers-reduced-motion:reduce){.au-dv-spin{animation:none}.au-dv{transition:none}}
 
+/* ---- full screen: songs / videos switch, auto-hiding video bar, no lyrics in video ---- */
+.au-seg{display:none}
+.player-card.fs .au-seg{
+  display:inline-flex;gap:2px;padding:3px;border-radius:999px;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);
+}
+html.light .player-card.fs .au-seg{background:rgba(13,18,32,.06);border-color:rgba(13,18,32,.12)}
+.au-seg button{
+  min-height:32px;padding:0 12px;border:0;border-radius:999px;background:none;color:inherit;
+  font:inherit;font-size:.78rem;font-weight:700;opacity:.7;cursor:pointer;position:relative;
+}
+.au-seg button::after{content:"";position:absolute;inset:-6px -2px}
+.au-seg button.on{opacity:1;background:linear-gradient(145deg,rgb(var(--primary)),rgb(var(--secondary)));color:#fff}
+.au-seg button:focus-visible{outline:2px solid rgba(var(--primary),.9);outline-offset:2px}
+html.video-mode .player-card .au-lyr-btn{display:none!important}
+/* the bar is smaller in the full screen and fades out while the video plays */
+.player-card.fs .stage-wrap.cinema .video-bar{
+  left:6px;right:6px;bottom:6px;padding:3px;gap:2px;border-radius:14px;
+  background:linear-gradient(180deg,rgba(12,14,24,.35),rgba(12,14,24,.6));
+}
+.player-card.fs .video-bar .vb{min-width:36px;height:34px;padding:0 6px}
+.player-card.fs .video-bar .vb-play{min-width:44px;height:36px}
+.stage-wrap.au-vb-hide .video-bar{opacity:0;transform:translateY(10px);pointer-events:none}
+/* lyrics finder */
+.au-lf{display:flex;flex-direction:column;gap:10px}
+.au-lf-note,.au-lf-foot{margin:0;font-size:.78rem;opacity:.7;line-height:1.7}
+.au-lf-row{display:flex;gap:8px;align-items:center}
+.au-lf-row .up-input{flex:1;min-width:0}
+.au-lf-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow:auto}
+.au-lf-msg{padding:12px;text-align:center;opacity:.75;font-size:.85rem}
+.au-lf-pick{
+  width:100%;display:grid;grid-template-columns:1fr auto;gap:2px 8px;text-align:start;padding:10px 12px;min-height:48px;
+  border-radius:14px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05);color:inherit;font:inherit;cursor:pointer;
+}
+html.light .au-lf-pick{border-color:rgba(13,18,32,.12);background:rgba(13,18,32,.04)}
+.au-lf-pick b{font-size:.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.au-lf-pick span{grid-column:1;font-size:.74rem;opacity:.65}
+.au-lf-pick i{grid-row:1/3;grid-column:2;align-self:center;font-style:normal;font-size:.7rem;padding:3px 8px;border-radius:99px;background:rgba(255,255,255,.1)}
+.au-lf-pick i.sync{background:rgba(var(--primary),.28)}
+.au-lf-open{margin-top:10px}
+
+/* ---- v2.5 polish: clearer songs/videos switch + light mode fixes ---- */
+.player-card.fs .au-seg{padding:4px;gap:4px;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 4px 14px rgba(0,0,0,.25)}
+.au-seg button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;font-size:.82rem;opacity:.75;transition:background .25s,opacity .25s,box-shadow .25s}
+.au-seg button.on{box-shadow:0 4px 14px rgba(var(--primary),.5),inset 0 1px 0 rgba(255,255,255,.35)}
+html.light .player-card.fs .au-seg{background:#fff;border-color:rgba(13,18,32,.14);box-shadow:0 4px 14px rgba(13,18,32,.1)}
+html.light .au-seg button{color:#0d1220;opacity:.8}
+html.light .au-seg button.on{color:#fff;opacity:1}
+html.light .player-card.fs .video-bar{border-color:rgba(255,255,255,.18)}
+html.light .player-card.fs .stage-wrap.cinema .video-bar{background:linear-gradient(180deg,rgba(12,14,24,.5),rgba(12,14,24,.78))}
+html.light .player-card.fs .video-bar .vb{color:#fff;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.18)}
+html.light .player-card.fs .video-bar .vb-play{background:linear-gradient(145deg,rgb(var(--primary)),rgb(var(--secondary)))}
+html.light .player-card.fs .au-np-cover,html.light .player-card.fs .stage-wrap{background:transparent;box-shadow:none}
+html.light .tabbtn{color:rgba(13,18,32,.62)}
+html.light .player-card:not(.fs){background:linear-gradient(180deg,#fff,#f3f5fb);border-color:rgba(13,18,32,.08);box-shadow:0 10px 30px rgba(40,50,90,.12)}
+html.light .mini-player{box-shadow:0 8px 24px rgba(40,50,90,.16)}
+
+.player-card.fs .au-np-top{flex-wrap:wrap;row-gap:12px}
+.player-card.fs .au-np-top .au-seg{order:5;flex:0 0 auto;margin:18px auto 2px;display:flex;width:min(100%,280px)}
+.player-card.fs .au-np-top .au-seg button{flex:1;justify-content:center}
+
 </style>
 </head>
 <body>
@@ -3278,4 +3339,4 @@ input[type="range"]:focus-visible{outline:2px solid rgba(var(--primary),.9);outl
 <script defer src="aura-1.js"></script>
 <script defer src="aura-2.js"></script>
 </body>
-</html>
+    </html>
