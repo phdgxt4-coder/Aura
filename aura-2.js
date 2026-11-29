@@ -1030,7 +1030,7 @@ var AuraMotion = (function () {
 (function () {
   'use strict';
 
-  var VERSION = window.AURA_VERSION || '2.5.1';
+  var VERSION = window.AURA_VERSION || '2.5.2';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
@@ -1960,8 +1960,10 @@ var AuraMotion = (function () {
 
   /* ---------- 4. lyrics finder ---------- */
   var API = 'https://lrclib.net/api/search?q=';
-  function guess() {
+  function guess(tg) {
+    tg = tg || {};
     var it = playlist[currentIndex] || {};
+    if (tg.title) it = { name: tg.title, artist: tg.artist || it.artist };
     var name = String(it.name || '').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_]+/g, ' ').trim();
     var artist = String(it.artist || '').trim();
     var numeric = /^[\d\s\-.]+$/.test(name);
@@ -1969,20 +1971,62 @@ var AuraMotion = (function () {
   }
   function mmss(s) { s = Math.round(+s || 0); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
 
+  /* reads title/artist from the file's own ID3 tags, on the device only */
+  function decText(b, enc) {
+    try {
+      if (enc === 1 || enc === 2) {
+        var le = !(b[0] === 0xFE && b[1] === 0xFF), st = (b[0] === 0xFF || b[0] === 0xFE) ? 2 : 0;
+        if (enc === 2) { le = false; st = 0; }
+        return new TextDecoder(le ? 'utf-16le' : 'utf-16be').decode(b.subarray(st)).replace(/\0+$/g, '');
+      }
+      return new TextDecoder(enc === 3 ? 'utf-8' : 'windows-1252').decode(b).replace(/\0+$/g, '');
+    } catch (e) { return ''; }
+  }
+  function readTags(file) {
+    if (!file || !file.slice || !window.TextDecoder) return Promise.resolve({});
+    return file.slice(0, 10).arrayBuffer().then(function (hb) {
+      var h = new Uint8Array(hb);
+      if (h[0] === 0x49 && h[1] === 0x44 && h[2] === 0x33) {
+        var ver = h[3], size = (h[6] << 21) | (h[7] << 14) | (h[8] << 7) | h[9];
+        return file.slice(10, 10 + Math.min(size, 600000)).arrayBuffer().then(function (ab) {
+          var b = new Uint8Array(ab), o = 0, out = {};
+          while (o + 10 < b.length) {
+            var id = String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
+            if (!/^[A-Z0-9]{4}$/.test(id)) break;
+            var n = ver === 4 ? ((b[o + 4] << 21) | (b[o + 5] << 14) | (b[o + 6] << 7) | b[o + 7]) : ((b[o + 4] * 16777216) + (b[o + 5] << 16) + (b[o + 6] << 8) + b[o + 7]);
+            if (n <= 0 || o + 10 + n > b.length) break;
+            if (id === 'TIT2' || id === 'TPE1') out[id === 'TIT2' ? 'title' : 'artist'] = decText(b.subarray(o + 11, o + 10 + n), b[o + 10]).trim();
+            o += 10 + n;
+          }
+          return out;
+        });
+      }
+      return file.slice(Math.max(0, file.size - 128)).arrayBuffer().then(function (ab) {
+        var b = new Uint8Array(ab);
+        if (b.length === 128 && b[0] === 0x54 && b[1] === 0x41 && b[2] === 0x47) {
+          return { title: decText(b.subarray(3, 33), 0).trim(), artist: decText(b.subarray(33, 63), 0).trim() };
+        }
+        return {};
+      });
+    }).catch(function () { return {}; });
+  }
+
   function openFinder() {
     if (currentIndex < 0 || !playlist[currentIndex]) { say('شغّل أغنية الأول'); return; }
     if (currentMode !== 'audio') return;
     var de = document.documentElement;
     if (de.classList.contains('cur-remote') && !de.classList.contains('is-admin') && !de.classList.contains('owner-mode')) { say('الكلمات للمالك فقط'); return; }
-    var g = guess();
     var forIdx = currentIndex;
+    readTags(playlist[forIdx] && playlist[forIdx].file).then(function (tg) { if (currentIndex === forIdx) showFinder(forIdx, guess(tg)); });
+  }
+  function showFinder(forIdx, g) {
     AuraSheet.open({
       title: 'دوّر على الكلمات', wide: false,
       html: '<div class="au-lf"><p class="au-lf-note"></p>' +
         '<div class="au-lf-row"><input class="up-input au-lf-q" type="search" dir="auto" autocomplete="off" enterkeyhint="search" placeholder="اسم الأغنية والمطرب"/>' +
         '<button type="button" class="au-about-btn au-lf-go">دوّر</button></div>' +
         '<ul class="au-lf-list" aria-live="polite"></ul>' +
-        '<p class="au-lf-foot">عند فتح البحث، اسم الأغنية والفنان (من اسم الملف، ظاهرين في الخانة) بيتبعتوا لـ lrclib.net عشان يدوّر على الكلمات. مفيش حاجة تانية من ملفاتك بتتبعت.</p></div>',
+        '<p class="au-lf-foot">عند فتح البحث، اسم الأغنية والفنان (من اسم الملف أو بياناته، ظاهرين في الخانة) بيتبعتوا لـ lrclib.net عشان يدوّر على الكلمات. مفيش حاجة تانية من ملفاتك بتتبعت.</p></div>',
       onMount: function (api) {
         var q = api.el.querySelector('.au-lf-q'), go = api.el.querySelector('.au-lf-go');
         var list = api.el.querySelector('.au-lf-list'), note = api.el.querySelector('.au-lf-note');
