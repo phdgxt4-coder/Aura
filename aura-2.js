@@ -1030,7 +1030,7 @@ var AuraMotion = (function () {
 (function () {
   'use strict';
 
-  var VERSION = window.AURA_VERSION || '2.5.0';
+  var VERSION = window.AURA_VERSION || '2.5.1';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
@@ -1064,7 +1064,8 @@ var AuraMotion = (function () {
     {
       h: 'الخصوصية',
       p: 'ملفاتك وإعداداتك بتفضل على جهازك (IndexedDB و localStorage). مفيش حساب، مفيش رفع لملفاتك، ومفيش تتبّع أو تحليلات من التطبيق نفسه.',
-      p2: 'وفي حاجات بتيجي من بره: الخط من Google Fonts، خلفية الأرض من jsDelivr، مكتبة hls.js من cdnjs، ولو فتحت رابط يوتيوب أو فيميو الفيديو بيشتغل من عندهم. وصفحة "جديد من المطوّر" بتجيب محتوى المطوّر (نصوص وصور وفيديو) من مستضيف المستودع، وبتحفظ آخر نسخة على جهازك. ولو دوّرت على كلمات أغنية، الاسم اللي بتكتبه بيتبعت لـ lrclib.net (خدمة مجانية). السيرفرات دي كلها بتشوف الـ IP بتاعك زي أي موقع بتزوره.'
+      p2: 'وفي حاجات بتيجي من بره: الخط من Google Fonts، خلفية الأرض من jsDelivr، مكتبة hls.js من cdnjs، ولو فتحت رابط يوتيوب أو فيميو الفيديو بيشتغل من عندهم. وصفحة "جديد من المطوّر" بتجيب محتوى المطوّر (نصوص وصور وفيديو) من مستضيف المستودع، وبتحفظ آخر نسخة على جهازك. السيرفرات دي كلها بتشوف الـ IP بتاعك زي أي موقع بتزوره.',
+      p3: 'لما تفتح البحث عن الكلمات، اسم الأغنية والفنان (من اسم الملف، ظاهرين في الخانة) بيتبعتوا لموقع lrclib.net عشان يدوّر على الكلمات. مفيش حاجة تانية من ملفاتك بتتبعت.'
     },
     {
       h: 'الشروط',
@@ -1102,6 +1103,7 @@ var AuraMotion = (function () {
       if (s.name) html += '<p class="au-about-dev" dir="ltr"><span class="au-dev-name" aria-hidden="true">' + esc(s.name) + '</span><span class="au-sr" lang="en">MORA</span></p>';
       if (s.p) html += '<p>' + esc(s.p) + '</p>';
       if (s.p2) html += '<p>' + esc(s.p2) + '</p>';
+      if (s.p3) html += '<p>' + esc(s.p3) + '</p>';
       if (s.rows) {
         html += '<dl class="au-about-rows">' + s.rows.map(function (r) {
           return '<div><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>';
@@ -1736,6 +1738,8 @@ var AuraMotion = (function () {
   function clickIn(sel) { var b = document.querySelector(sel); if (b) b.click(); }
   /* top first */
   var LAYERS = [
+    { n: 'modal',    open: function () { return !!document.querySelector('.modal-bg.show'); },
+      close: function () { clickIn('.modal-bg.show .modal-btn.cancel'); } },
     { n: 'viewer',   open: function () { return !!document.querySelector('.au-dv.show'); },
       close: function () { clickIn('.au-dv .au-dv-back'); } },
     { n: 'sheet',    open: function () { return !!document.querySelector('.sheet-bg'); },
@@ -1968,6 +1972,8 @@ var AuraMotion = (function () {
   function openFinder() {
     if (currentIndex < 0 || !playlist[currentIndex]) { say('شغّل أغنية الأول'); return; }
     if (currentMode !== 'audio') return;
+    var de = document.documentElement;
+    if (de.classList.contains('cur-remote') && !de.classList.contains('is-admin') && !de.classList.contains('owner-mode')) { say('الكلمات للمالك فقط'); return; }
     var g = guess();
     var forIdx = currentIndex;
     AuraSheet.open({
@@ -1976,7 +1982,7 @@ var AuraMotion = (function () {
         '<div class="au-lf-row"><input class="up-input au-lf-q" type="search" dir="auto" autocomplete="off" enterkeyhint="search" placeholder="اسم الأغنية والمطرب"/>' +
         '<button type="button" class="au-about-btn au-lf-go">دوّر</button></div>' +
         '<ul class="au-lf-list" aria-live="polite"></ul>' +
-        '<p class="au-lf-foot">البحث بيتم على lrclib.net (مجاني). اسم الأغنية اللي بتكتبه هو اللي بيتبعت، ومفيش حاجة من ملفك بتتبعت. التعرّف على الكلمات من الصوت نفسه مش متاح من غير سيرفر.</p></div>',
+        '<p class="au-lf-foot">عند فتح البحث، اسم الأغنية والفنان (من اسم الملف، ظاهرين في الخانة) بيتبعتوا لـ lrclib.net عشان يدوّر على الكلمات. مفيش حاجة تانية من ملفاتك بتتبعت.</p></div>',
       onMount: function (api) {
         var q = api.el.querySelector('.au-lf-q'), go = api.el.querySelector('.au-lf-go');
         var list = api.el.querySelector('.au-lf-list'), note = api.el.querySelector('.au-lf-note');
@@ -2005,7 +2011,7 @@ var AuraMotion = (function () {
                 b.appendChild(t); b.appendChild(s); b.appendChild(tag);
                 b.addEventListener('click', function () {
                   if (currentIndex !== forIdx) { say('الأغنية اتغيّرت'); return; }
-                  setLyrics(String(x.syncedLyrics || x.plainLyrics));
+                  setLyrics(String(x.syncedLyrics || x.plainLyrics).slice(0, 100000));
                   try { document.getElementById('lyricsTA').value = String(x.syncedLyrics || x.plainLyrics); } catch (e) {}
                   AuraSheet.close();
                   say(x.syncedLyrics ? 'تم تحميل الكلمات' : 'تم تحميل الكلمات (من غير توقيت)');
