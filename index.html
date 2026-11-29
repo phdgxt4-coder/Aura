@@ -2955,8 +2955,63 @@ html.perf-low .au-onb-glow,html.perf-low .au-about-bg{display:none}
 @media (prefers-reduced-motion:reduce){.au-dc-refresh.spin svg,.au-dc-sk i,.au-dc-sk .au-dc-media{animation:none}}
 html.light .au-disc-dot{box-shadow:0 0 0 2px #fff}
 
-/* keyboard focus ring for controls whose base style removes the outline */
-.vol-slider:focus-visible,.lib-search:focus-within,#progressBar:focus-visible{outline:2px solid var(--primary,#8ab4ff);outline-offset:3px}
+/* focus ring for range sliders (volume, progress, viewer seek): the generic rule above covers buttons and links only */
+input[type="range"]:focus-visible{outline:2px solid rgba(var(--primary),.9);outline-offset:3px;border-radius:var(--r-pill)}
+.au-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* ======================================================================
+   Discover viewer: one item per screen, swipe up/down, thumb controls
+   ====================================================================== */
+.au-dv{position:absolute;inset:0;z-index:5;background:#000;color:#fff;visibility:hidden;opacity:0;pointer-events:none;
+  transition:opacity var(--dur-2) var(--ease-out),visibility 0s linear var(--dur-2)}
+.au-dv.show{visibility:visible;opacity:1;pointer-events:auto;transition:opacity var(--dur-2) var(--ease-out),visibility 0s}
+.au-dv-scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scroll-snap-type:y mandatory;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;touch-action:pan-y}
+.au-dv-scroll::-webkit-scrollbar{display:none}
+.au-dv-s{position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always;background:#000;overflow:hidden;contain:layout paint style}
+.au-dv-s video,.au-dv-s>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;-webkit-user-select:none;user-select:none}
+.au-dv-s::after{content:"";position:absolute;inset:auto 0 0 0;height:55%;background:linear-gradient(180deg,transparent,rgba(0,0,0,.78));pointer-events:none}
+.au-dv-info{position:absolute;z-index:2;inset-inline:0;bottom:calc(128px + env(safe-area-inset-bottom));padding:0 18px;pointer-events:none}
+.au-dv-info h3{font-size:1.02rem;font-weight:800;line-height:1.5;text-shadow:0 1px 8px rgba(0,0,0,.7)}
+.au-dv-info p{font-size:.84rem;line-height:1.7;color:rgba(255,255,255,.86);margin-top:3px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.au-dv-info .au-dv-err{color:rgb(var(--warn));font-weight:700;margin:0 0 6px;-webkit-line-clamp:unset;display:block}
+.au-dv-spin{display:none;position:absolute;z-index:2;inset:0;margin:auto;width:42px;height:42px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;animation:auDvSpin .8s linear infinite;pointer-events:none}
+.au-dv-s.wait .au-dv-spin{display:block}
+@keyframes auDvSpin{to{transform:rotate(360deg)}}
+.au-dv-top{position:absolute;z-index:4;top:0;inset-inline:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 12px 8px;background:linear-gradient(180deg,rgba(0,0,0,.6),transparent);pointer-events:none}
+.au-dv-top>*{pointer-events:auto}
+.au-dv-count{font-size:.82rem;font-weight:700;padding:4px 12px;border-radius:var(--r-pill);background:rgba(0,0,0,.45)}
+.au-dv-btn{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;padding:0;border:1px solid rgba(255,255,255,.22);background:rgba(18,22,34,.62);color:#fff;
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.au-dv-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.au-dv-btn:active{transform:scale(.94)}
+.au-dv-btn:disabled{opacity:.35}
+.au-dv-btn.big{width:64px;height:64px;background:#fff;color:#0a0d17;border-color:transparent}
+.au-dv-btn.big svg{width:28px;height:28px;fill:currentColor;stroke:none}
+.au-dv-btn:focus-visible,.au-dv-auto:focus-visible{outline:2px solid rgb(var(--tertiary));outline-offset:2px}
+.au-dv-bar{position:absolute;z-index:4;bottom:0;inset-inline:0;padding:0 16px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+.au-dv.img .au-dv-seek{visibility:hidden}
+.au-dv-seek{-webkit-appearance:none;appearance:none;width:100%;height:28px;margin:0;background:transparent;touch-action:none}
+.au-dv-seek::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:rgba(255,255,255,.3)}
+.au-dv-seek::-moz-range-track{height:4px;border-radius:2px;background:rgba(255,255,255,.3)}
+.au-dv-seek::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-7px;border-radius:50%;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.5)}
+.au-dv-seek::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:#fff}
+.au-dv-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.au-dv-pn{display:flex;align-items:center;gap:12px}
+.au-dv-auto{min-height:44px;padding:0 14px;border-radius:var(--r-pill);border:1px solid rgba(255,255,255,.25);background:rgba(18,22,34,.62);color:rgba(255,255,255,.8);font:inherit;font-size:.78rem;font-weight:700;touch-action:manipulation}
+.au-dv-auto.on{background:rgba(var(--primary),.5);border-color:rgba(255,255,255,.5);color:#fff}
+.au-dv.paused .au-dv-s::before{content:"";position:absolute;z-index:2;inset:0;margin:auto;width:68px;height:68px;border-radius:50%;background:rgba(0,0,0,.5) center/30px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M8 5v14l11-7z'/%3E%3C/svg%3E");pointer-events:none}
+.au-dv-hint{position:absolute;z-index:4;inset-inline:0;top:50%;margin:0 auto;width:max-content;max-width:80%;padding:8px 16px;border-radius:var(--r-pill);background:rgba(0,0,0,.6);font-size:.86rem;font-weight:700;opacity:0;pointer-events:none;transition:opacity .3s}
+.au-dv-hint.show{opacity:1}
+.au-dv-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-height:500px){
+  .au-dv-info{bottom:calc(84px + env(safe-area-inset-bottom));inset-inline-end:auto;max-width:46%}
+  .au-dv-info p{-webkit-line-clamp:2}
+  .au-dv-btn.big{width:54px;height:54px}
+  .au-dv-btn{width:44px;height:44px}
+  .au-dv-bar{padding-bottom:calc(6px + env(safe-area-inset-bottom));gap:2px}
+  .au-dv-seek{height:22px}
+}
+@media (prefers-reduced-motion:reduce){.au-dv-spin{animation:none}.au-dv{transition:none}}
 
 </style>
 </head>
@@ -3222,4 +3277,4 @@ html.light .au-disc-dot{box-shadow:0 0 0 2px #fff}
 <script defer src="aura-1.js"></script>
 <script defer src="aura-2.js"></script>
 </body>
-    </html>
+                        </html>
