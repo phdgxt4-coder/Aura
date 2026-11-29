@@ -1030,7 +1030,7 @@ var AuraMotion = (function () {
 (function () {
   'use strict';
 
-  var VERSION = window.AURA_VERSION || '2.4.0';
+  var VERSION = window.AURA_VERSION || '2.4.1';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
