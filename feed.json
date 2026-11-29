@@ -1,1 +1,20 @@
-
+{
+  "version": 1,
+  "note": "Sample items. Replace with real posts. Allowed types: text, image, video. Media paths are relative to the site (media/clip.mp4) or full https links. Keep each video small: GitHub Pages rejects files over 100 MB, and a phone should not download hundreds of MB.",
+  "items": [
+    {
+      "id": "welcome",
+      "type": "text",
+      "title": "أهلاً بيك في جديد المطوّر",
+      "body": "هنا هتلاقي أي حاجة جديدة بينشرها المطوّر لكل الناس. ده تجريبي دلوقتي.",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "how",
+      "type": "text",
+      "title": "إزاي المحتوى بيوصل؟",
+      "body": "المحتوى بيتحمّل من نفس موقع التطبيق وبيتحفظ على جهازك، فتقدر تشوفه من غير نت بعد أول مرة.",
+      "date": "2026-11-29"
+    }
+  ]
+}
