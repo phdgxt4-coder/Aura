@@ -1,3 +1,5 @@
+/* single app version: About and Settings read it; sw.js VERSION is aura-<this> */
+window.AURA_VERSION = '2.4.0';
 /* Aura - performance core
    Picks the quality tier for this device and watches real frame cost so the
    optional decoration can switch itself off on a slow phone. No UI in here.
@@ -302,7 +304,15 @@ var AuraData = (function () {
     importJSON: function (raw) {
       var p = JSON.parse(raw);
       if (!p || typeof p !== 'object') throw new Error('bad file');
-      mem = Object.assign(blank(), p);
+      var b = blank(), n = {};
+      Object.keys(b).forEach(function (k) {
+        var v = p[k], d = b[k];
+        if (v === undefined) { n[k] = d; return; }
+        var okType = Array.isArray(d) ? Array.isArray(v) : (d !== null && typeof d === 'object') ? (v !== null && typeof v === 'object' && !Array.isArray(v)) : typeof v === typeof d;
+        if (!okType) throw new Error('bad file');
+        n[k] = v;
+      });
+      mem = n;
       save();
       return true;
     },
@@ -1368,6 +1378,7 @@ function resetUI() {
 }
 
 function stopMedia() {
+  try { if (window.__killHls) window.__killHls(); } catch (e) {}
   videoEl.pause();
   videoEl.removeAttribute('src');
   videoEl.load();
@@ -1859,6 +1870,47 @@ document.addEventListener('visibilitychange', function() {
 /* Aura - bottom sheet
    One reusable panel used by the library, the settings and the queue tools.
    Slides up on phones, centres on desktop, closes on backdrop or Escape. */
+/* Shared modal focus helper: moves focus in, traps Tab, makes the rest of the
+   page inert, closes on Escape, and gives focus back on release. */
+var AuraFocus = (function () {
+  'use strict';
+  function focusables(root) {
+    return [].filter.call(root.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'),
+      function (n) { return n.offsetParent !== null || n === document.activeElement; });
+  }
+  function trap(root, opts) {
+    opts = opts || {};
+    var last = document.activeElement, inerted = [];
+    [].forEach.call(document.body.children, function (n) {
+      if (n === root || n.contains(root) || /^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(n.tagName) ||
+          n.hasAttribute('inert') || n.getAttribute('aria-live')) return;
+      n.setAttribute('inert', ''); inerted.push(n);
+    });
+    function key(e) {
+      if (e.key === 'Escape') { if (opts.onEscape) { e.preventDefault(); opts.onEscape(); } return; }
+      if (e.key !== 'Tab') return;
+      var f = focusables(root);
+      if (!f.length) { e.preventDefault(); return; }
+      var a = document.activeElement, i = f.indexOf(a);
+      if (!root.contains(a)) { e.preventDefault(); f[0].focus(); }
+      else if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+    }
+    document.addEventListener('keydown', key);
+    setTimeout(function () {
+      var f = opts.initial ? root.querySelector(opts.initial) : null;
+      f = f || focusables(root)[0] || root;
+      try { if (f === root && !root.hasAttribute('tabindex')) root.setAttribute('tabindex', '-1'); f.focus({ preventScroll: true }); } catch (e) {}
+    }, 30);
+    return function release() {
+      document.removeEventListener('keydown', key);
+      inerted.forEach(function (n) { n.removeAttribute('inert'); }); inerted = [];
+      try { if (last && last.focus && document.contains(last)) last.focus({ preventScroll: true }); } catch (e) {}
+    };
+  }
+  return { trap: trap };
+})();
+
 var AuraSheet = (function () {
   'use strict';
   var current = null;
@@ -1867,10 +1919,10 @@ var AuraSheet = (function () {
     if (!current) return;
     var el = current;
     current = null;
+    if (el.release) el.release();
     el.bg.classList.remove('show');
     document.documentElement.classList.remove('sheet-open');
     setTimeout(function () { if (el.bg.parentNode) el.bg.remove(); }, 320);
-    try { if (el.lastFocus && el.lastFocus.focus) el.lastFocus.focus({ preventScroll: true }); } catch (e) {}
   }
 
   function open(opts) {
@@ -1900,8 +1952,7 @@ var AuraSheet = (function () {
     requestAnimationFrame(function () { bg.classList.add('show'); });
     bg.addEventListener('click', function (e) { if (e.target === bg) close(); });
     sh.querySelector('.sheet-x').addEventListener('click', close);
-    document.addEventListener('keydown', esc);
-    function esc(e) { if (e.key === 'Escape') { document.removeEventListener('keydown', esc); close(); } }
+    api.release = AuraFocus.trap(sh, { onEscape: close });
 
     if (opts.onMount) opts.onMount(api);
     return api;
@@ -2303,7 +2354,7 @@ var AuraSheet = (function () {
     body.querySelector('#stSeconds').textContent = fmtDur(st.seconds);
     body.querySelector('#stPlays').textContent = String(st.plays);
     body.querySelector('#stTop').innerHTML = st.top.slice(0, 5).map(function (t) {
-      return '<li><span>' + escapeHtml(t.name || '') + '</span><b>' + t.count + '</b></li>';
+      return '<li><span>' + escapeHtml(t.name || '') + '</span><b>' + String(Number(t.count) || 0) + '</b></li>';
     }).join('') || '<li class="muted">لسه مفيش تشغيل</li>';
     ['bass', 'mid', 'treble'].forEach(function (k, i) {
       var el = body.querySelector('[data-eq="' + i + '"]');
@@ -2342,7 +2393,7 @@ var AuraSheet = (function () {
         '</section>' +
         '<section class="set-group"><h4>عن التطبيق</h4>' +
         '<p class="about">Aura — مشغّل أغاني وفيديوهات عربي. يعمل أوفلاين، بدون حسابات، وكل حاجة بتتخزن على جهازك.</p>' +
-        '<div class="set-row"><span>الإصدار</span><b>2.3.0</b></div>' +
+        '<div class="set-row"><span>الإصدار</span><b>' + (window.AURA_VERSION || '') + '</b></div>' +
         '<div class="set-row"><span>المكتبة</span><b id="stCount">0</b></div>' +
         '<button class="set-danger" data-act="reset" type="button">مسح بياناتي من التطبيق</button>' +
         '</section>',
@@ -3571,7 +3622,7 @@ listenMedia('loadedmetadata', function () {
  }
  function hideEmbed(){var e=stageWrap.querySelector('.emb');if(e)e.remove();stageWrap.classList.remove('embedding')}
  function dispName(kind,x,n){
-  if(kind==='video'){return (!B.hideTitles()&&x.title)?x.title:('فيديو '+n)}
+  if(kind==='video'){return (!(function(){try{return B.hideTitles()}catch(e){return false}})()&&x.title)?x.title:('فيديو '+n)}
   return x.title||'أغنية';
  }
  function refresh(){
@@ -3598,9 +3649,12 @@ listenMedia('loadedmetadata', function () {
  setMode=function(m){if(first){first=false;try{refresh()}catch(e){}}return _sm(m)};
  var rtok=0,_pi=playIndex;
  function setBoost(g){try{if(window.__boost&&audioCtx)window.__boost.gain.setTargetAtTime(g,audioCtx.currentTime,.02)}catch(e){}}
+ function killHls(){try{if(videoEl.__hls){videoEl.__hls.destroy();videoEl.__hls=null}}catch(e){}}
+ window.__killHls=killHls;
  function attachHls(u){
   if(videoEl.canPlayType('application/vnd.apple.mpegurl'))return;
-  var go=function(){try{var h=new Hls();h.loadSource(u);h.attachMedia(videoEl);videoEl.__hls=h}catch(e){}};
+  killHls();
+  var go=function(){try{var h=new Hls();h.on(Hls.Events.ERROR,function(ev,d){if(d&&d.fatal){killHls();try{loading.classList.remove('show');window.toast('البث مش شغال دلوقتي')}catch(e){}}});h.loadSource(u);h.attachMedia(videoEl);videoEl.__hls=h}catch(e){try{loading.classList.remove('show')}catch(x){}}};
   if(window.Hls)return go();
   var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js';s.onload=go;document.head.appendChild(s);
  }
@@ -3690,7 +3744,7 @@ listenMedia('loadedmetadata', function () {
   }
   if(!lis.length){
    var sp=emptyState.querySelector('span');
-   if(sp&&currentMode==='audio'&&!B.signedIn())sp.textContent='سجّل دخول عشان تسمع أغاني المنصة';
+   if(sp&&currentMode==='audio'&&!(function(){try{return B.signedIn()}catch(e){return true}})())sp.textContent='سجّل دخول عشان تسمع أغاني المنصة';
   }
  };
  playlistEl.addEventListener('click',function(e){
@@ -3707,7 +3761,7 @@ listenMedia('loadedmetadata', function () {
  /* أزرار علوية: رجوع للمنصة + رفع للمنصة (أدمن) */
  var top=document.querySelector('.top-actions');
  if(top){
-  if(B.canBack()){var bk=document.createElement('button');bk.id='plBack';bk.className='pl-top';bk.type='button';bk.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span>المنصة</span>';bk.onclick=function(){B.close()};top.insertBefore(bk,top.firstChild)}
+  if((function(){try{return B.canBack()}catch(e){return false}})()){var bk=document.createElement('button');bk.id='plBack';bk.className='pl-top';bk.type='button';bk.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span>المنصة</span>';bk.onclick=function(){B.close()};top.insertBefore(bk,top.firstChild)}
  }
  var add=$('btnAdd');
  if(add)add.style.display='none';
@@ -4101,7 +4155,8 @@ listenMedia('loadedmetadata', function () {
       '<button class="modal-btn save" type="button">' + (first ? 'إنشاء' : 'دخول') + '</button></div></div>';
     document.body.appendChild(o);
     var inp = o.querySelector('input'), bs = o.querySelectorAll('.modal-btn');
-    function close() { o.remove(); }
+    var release = AuraFocus.trap(o.querySelector('.modal'), { onEscape: function () { close(); }, initial: 'input' });
+    function close() { release(); o.remove(); }
     function go() {
       var v = inp.value.trim();
       if (v.length < 4) { try { window.toast('الرمز ٤ أرقام على الأقل'); } catch (e) {} return; }
@@ -4113,9 +4168,8 @@ listenMedia('loadedmetadata', function () {
       else { inp.value = ''; try { window.toast('الرمز غلط'); } catch (e) {} }
     }
     bs[0].onclick = close; bs[1].onclick = go;
-    inp.onkeydown = function (e) { if (e.key === 'Enter') go(); if (e.key === 'Escape') close(); };
+    inp.onkeydown = function (e) { if (e.key === 'Enter') go(); };
     o.onclick = function (e) { if (e.target === o) close(); };
-    setTimeout(function () { try { inp.focus(); } catch (e) {} }, 60);
     return false;
   }
 
@@ -4191,193 +4245,4 @@ listenMedia('loadedmetadata', function () {
       });
     }).catch(function () {});
   });
-})();
-
-;
-/* Aura - Motion helpers
-   Shared spring, transition and gesture primitives for the builder layer.
-   Nothing here reads app state and nothing here is required by playback:
-   every call degrades to "apply the end state now" when animation is not
-   available or the user asked for less motion. */
-var AuraMotion = (function () {
-  'use strict';
-
-  var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-
-  /* Reduced motion also covers the runtime "slow device" flag, so a phone that
-     could not hold frames never pays for transitions again. */
-  function reduce() {
-    return mq.matches || document.documentElement.classList.contains('perf-low');
-  }
-
-  var EASE = {
-    out: 'cubic-bezier(.22,1,.36,1)',
-    inOut: 'cubic-bezier(.65,0,.35,1)',
-    spring: 'cubic-bezier(.34,1.56,.64,1)',
-    soft: 'cubic-bezier(.4,0,.2,1)'
-  };
-
-  function canAnimate(el) { return !!(el && el.animate); }
-
-  /* one safe wrapper: never throws, never leaves a "backwards" fill behind */
-  function animate(el, frames, opts) {
-    if (!canAnimate(el) || reduce()) return null;
-    var o = opts || {};
-    var conf = {
-      duration: o.duration == null ? 320 : o.duration,
-      delay: o.delay || 0,
-      easing: o.easing || EASE.out,
-      fill: o.fill || 'both',
-      iterations: o.iterations || 1
-    };
-    if (o.direction) conf.direction = o.direction;
-    var a;
-    try { a = el.animate(frames, conf); } catch (e) { return null; }
-    if (o.fill !== 'forwards') {
-      a.addEventListener('finish', function () { try { a.cancel(); } catch (e) {} });
-    }
-    return a;
-  }
-
-  /* number tween on rAF: for values CSS cannot transition (canvas, scroll) */
-  function to(from, to, dur, step, done, easeFn) {
-    var t0 = 0, raf = 0, cancelled = false;
-    var ease = easeFn || function (t) { return 1 - Math.pow(1 - t, 3); };
-    function frame(now) {
-      if (cancelled) return;
-      if (!t0) t0 = now;
-      var k = Math.min(1, (now - t0) / Math.max(1, dur));
-      try { step(from + (to - from) * ease(k), k); } catch (e) {}
-      if (k < 1) raf = requestAnimationFrame(frame);
-      else if (done) { try { done(); } catch (e) {} }
-    }
-    if (reduce() || !window.requestAnimationFrame) {
-      try { step(to, 1); } catch (e) {}
-      if (done) { try { done(); } catch (e) {} }
-      return function () {};
-    }
-    raf = requestAnimationFrame(frame);
-    return function () { cancelled = true; cancelAnimationFrame(raf); };
-  }
-
-  /* FLIP: measure, mutate the DOM, then play the difference away.
-     Used for the cover lifting into the full screen player and for list moves. */
-  function flip(el, mutate, opts) {
-    if (!el || !el.getBoundingClientRect) { if (mutate) mutate(); return null; }
-    var first = el.getBoundingClientRect();
-    if (mutate) mutate();
-    var last = el.getBoundingClientRect();
-    var dx = first.left - last.left, dy = first.top - last.top;
-    var sx = last.width ? first.width / last.width : 1;
-    var sy = last.height ? first.height / last.height : 1;
-    if (reduce() || !canAnimate(el)) return null;
-    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < .01 && Math.abs(sy - 1) < .01) return null;
-    var radius = (opts && opts.radius) || 0;
-    var frames = [
-      { transform: 'translate3d(' + dx + 'px,' + dy + 'px,0) scale(' + sx + ',' + sy + ')', borderRadius: radius + 'px', opacity: .9 },
-      { transform: 'none', borderRadius: '0px', opacity: 1 }
-    ];
-    return animate(el, frames, { duration: (opts && opts.duration) || 520, easing: EASE.out });
-  }
-
-  /* stagger a group of elements into place; `step` is the gap in ms */
-  function stagger(els, frames, opts) {
-    var list = [].slice.call(els || []);
-    if (!list.length) return [];
-    var o = opts || {};
-    return list.map(function (el, i) {
-      return animate(el, frames, {
-        duration: o.duration || 460,
-        delay: (o.delay || 0) + i * (o.step == null ? 45 : o.step),
-        easing: o.easing || EASE.out,
-        fill: o.fill || 'both'
-      });
-    });
-  }
-
-  /* press feedback that does not fight :active styles already in CSS:
-     it only adds a class, so the CSS layer owns the actual transform. */
-  function press(el, opts) {
-    if (!el || el.__auPress) return;
-    el.__auPress = true;
-    var o = opts || {};
-    el.addEventListener('pointerdown', function () { el.classList.add('au-press'); }, { passive: true });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
-      el.addEventListener(ev, function () { el.classList.remove('au-press'); }, { passive: true });
-    });
-    if (o.haptic) {
-      el.addEventListener('pointerdown', function () { haptic(8); }, { passive: true });
-    }
-  }
-
-  function haptic(ms) {
-    try { if (navigator.vibrate && !reduce()) navigator.vibrate(ms || 8); } catch (e) {}
-  }
-
-  /* entrance when an element scrolls into view (used by the About page) */
-  function reveal(els, opts) {
-    var list = [].slice.call(els || []);
-    if (!list.length) return;
-    if (reduce() || !('IntersectionObserver' in window)) {
-      list.forEach(function (el) { el.classList.add('au-in'); });
-      return;
-    }
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) {
-        if (!e.isIntersecting) return;
-        e.target.classList.add('au-in');
-        io.unobserve(e.target);
-      });
-    }, { threshold: .12, rootMargin: '0px 0px -8% 0px' });
-    list.forEach(function (el) { io.observe(el); });
-  }
-
-  /* a scroll listener that only fires when the value really changed */
-  function onScroll(el, fn) {
-    var last = -1, raf = 0;
-    function run() {
-      raf = 0;
-      var y = el === window ? (window.pageYOffset || 0) : el.scrollTop;
-      if (y === last) return;
-      last = y;
-      fn(y);
-    }
-    function on() { if (!raf) raf = requestAnimationFrame(run); }
-    el.addEventListener('scroll', on, { passive: true });
-    return function () { el.removeEventListener('scroll', on); };
-  }
-
-  /* smooth scroll that respects reduced motion */
-  function scrollTo(el, top, opts) {
-    if (!el) return;
-    var behavior = reduce() ? 'auto' : ((opts && opts.behavior) || 'smooth');
-    try { el.scrollTo({ top: top, behavior: behavior }); }
-    catch (e) { el.scrollTop = top; }
-  }
-
-  /* keeps a child vertically centred inside a scroll box (lyrics) */
-  function centerIn(box, child, animateIt) {
-    if (!box || !child) return;
-    var b = box.getBoundingClientRect(), c = child.getBoundingClientRect();
-    var target = box.scrollTop + (c.top - b.top) - (box.clientHeight - c.height) / 2;   /* independent of offsetParent */
-    if (target < 0) target = 0;
-    var max = box.scrollHeight - box.clientHeight;
-    if (target > max) target = max;
-    scrollTo(box, target, { behavior: animateIt === false ? 'auto' : 'smooth' });
-  }
-
-  return {
-    reduce: reduce,
-    ease: EASE,
-    animate: animate,
-    to: to,
-    flip: flip,
-    stagger: stagger,
-    press: press,
-    haptic: haptic,
-    reveal: reveal,
-    onScroll: onScroll,
-    scrollTo: scrollTo,
-    centerIn: centerIn
-  };
 })();
