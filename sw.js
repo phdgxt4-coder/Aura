@@ -2,8 +2,8 @@
    The shell is cached so the player opens instantly and works offline. Media
    files are never cached here: they live in IndexedDB (picked files) or on the
    device (APK), so caching them again would double the storage. */
-var VERSION = 'aura-2.2.1';
-var SHELL = ['./', './index.html', './manifest.webmanifest', './aura-1.js', './aura-2.js', './icon.svg'];
+var VERSION = 'aura-2.3.0';
+var SHELL = ['./', './index.html', './manifest.webmanifest', './aura-1.js', './aura-2.js', './feed.json', './icon.svg'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) {
@@ -24,6 +24,11 @@ self.addEventListener('fetch', function (e) {
   try { url = new URL(req.url); } catch (x) { return; }
   if (url.origin !== location.origin) return;
 
+  /* the owner feed must be fresh: network first, cached copy only when offline */
+  if (/\/feed\.json$/.test(url.pathname)) {
+    e.respondWith(fetch(req).catch(function () { return caches.match(req); }));
+    return;
+  }
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).catch(function () { return caches.match('./index.html'); }));
     return;
