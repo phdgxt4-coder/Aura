@@ -1030,7 +1030,7 @@ var AuraMotion = (function () {
 (function () {
   'use strict';
 
-  var VERSION = window.AURA_VERSION || '2.4.1';
+  var VERSION = window.AURA_VERSION || '2.5.0';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
@@ -1064,7 +1064,7 @@ var AuraMotion = (function () {
     {
       h: 'الخصوصية',
       p: 'ملفاتك وإعداداتك بتفضل على جهازك (IndexedDB و localStorage). مفيش حساب، مفيش رفع لملفاتك، ومفيش تتبّع أو تحليلات من التطبيق نفسه.',
-      p2: 'وفي حاجات بتيجي من بره: الخط من Google Fonts، خلفية الأرض من jsDelivr، مكتبة hls.js من cdnjs، ولو فتحت رابط يوتيوب أو فيميو الفيديو بيشتغل من عندهم. وصفحة "جديد من المطوّر" بتجيب محتوى المطوّر (نصوص وصور وفيديو) من مستضيف المستودع، وبتحفظ آخر نسخة على جهازك. السيرفرات دي كلها بتشوف الـ IP بتاعك زي أي موقع بتزوره.'
+      p2: 'وفي حاجات بتيجي من بره: الخط من Google Fonts، خلفية الأرض من jsDelivr، مكتبة hls.js من cdnjs، ولو فتحت رابط يوتيوب أو فيميو الفيديو بيشتغل من عندهم. وصفحة "جديد من المطوّر" بتجيب محتوى المطوّر (نصوص وصور وفيديو) من مستضيف المستودع، وبتحفظ آخر نسخة على جهازك. ولو دوّرت على كلمات أغنية، الاسم اللي بتكتبه بيتبعت لـ lrclib.net (خدمة مجانية). السيرفرات دي كلها بتشوف الـ IP بتاعك زي أي موقع بتزوره.'
     },
     {
       h: 'الشروط',
@@ -1868,4 +1868,173 @@ var AuraMotion = (function () {
   }
   window.AuraFeed = { refresh: load, _clean: clean };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+
+;
+/* Aura - full screen extras
+   1. Songs / Videos switch inside the full screen player.
+   2. Video controls hide while playing (tap the picture to bring them back).
+   3. Lyrics controls are hidden in video mode.
+   4. "Find lyrics": free public lookup (lrclib.net) by the title and artist
+      the user can edit. Nothing is recognised from the audio itself: that
+      needs a server or a paid service, so it is not offered. */
+(function () {
+  'use strict';
+  var root = document.documentElement;
+  var card = document.getElementById('playerCard');
+  if (!card) return;
+  function el(tag, cls, html) { var n = document.createElement(tag); if (cls) n.className = cls; if (html) n.innerHTML = html; return n; }
+  function say(t) { try { window.toast(t); } catch (e) {} }
+
+  /* ---------- 1. mode switch ---------- */
+  var last = { audio: -1, video: -1 };
+  document.addEventListener('play', function () {
+    if (currentIndex >= 0 && playlist[currentIndex]) last[playlist[currentIndex].isVideo ? 'video' : 'audio'] = currentIndex;
+  }, true);
+
+  var seg = el('div', 'au-seg');
+  seg.setAttribute('role', 'group');
+  seg.setAttribute('aria-label', 'نوع المحتوى');
+  seg.innerHTML = '<button type="button" data-m="audio"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg><span>أغاني</span></button>' +
+    '<button type="button" data-m="video"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M4 6h11a2 2 0 0 1 2 2v2.5l4-2.5v8l-4-2.5V16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/></svg><span>فيديو</span></button>';
+  var slot = card.querySelector('.au-np-top-actions');
+  var topRow = card.querySelector('.au-np-top');
+  if (topRow) topRow.appendChild(seg); else if (slot) slot.insertBefore(seg, slot.firstChild);
+
+  function pick(mode) {
+    var want = mode === 'video';
+    var i = last[mode];
+    if (i >= 0 && playlist[i] && !!playlist[i].isVideo === want) return i;
+    for (i = 0; i < playlist.length; i++) if (!!playlist[i].isVideo === want) return i;
+    return -1;
+  }
+  function paintSeg() {
+    [].forEach.call(seg.children, function (b) {
+      var on = b.dataset.m === currentMode;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  seg.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b || b.dataset.m === currentMode) return;
+    var m = b.dataset.m, i = pick(m);
+    if (i < 0) { say(m === 'video' ? 'مفيش فيديوهات لسه' : 'مفيش أغاني لسه'); return; }
+    try { setMode(m); playIndex(i); } catch (x) {}
+    paintSeg();
+  });
+  new MutationObserver(function () { paintSeg(); onModeChange(); }).observe(root, { attributes: true, attributeFilter: ['class'] });
+  paintSeg();
+
+  /* ---------- 3. lyrics hidden in video mode ---------- */
+  var lyrBtn = null;
+  function tagLyrics() {
+    [].forEach.call(card.querySelectorAll('.au-np-chip'), function (b) {
+      if (/كلمات/.test(b.textContent)) { b.classList.add('au-lyr-btn'); lyrBtn = b; }
+    });
+    var a = card.querySelector('[data-a="lyrics"]'); if (a) a.classList.add('au-lyr-btn');
+  }
+  tagLyrics();
+  function onModeChange() {
+    if (currentMode === 'video' && card.classList.contains('au-lyrics') && lyrBtn) lyrBtn.click();
+    showBar();
+  }
+
+  /* ---------- 2. auto-hiding video controls ---------- */
+  var hideT = 0;
+  function inFsVideo() { return root.classList.contains('np-open') && currentMode === 'video'; }
+  function showBar() {
+    stageWrap.classList.remove('au-vb-hide');
+    clearTimeout(hideT);
+    if (inFsVideo() && !videoEl.paused) hideT = setTimeout(function () { if (inFsVideo() && !videoEl.paused) stageWrap.classList.add('au-vb-hide'); }, 3200);
+  }
+  ['pointerdown', 'touchstart', 'mousemove', 'keydown'].forEach(function (ev) {
+    stageWrap.addEventListener(ev, showBar, { passive: true });
+  });
+  document.addEventListener('play', showBar, true);
+  document.addEventListener('pause', showBar, true);
+
+  /* ---------- 4. lyrics finder ---------- */
+  var API = 'https://lrclib.net/api/search?q=';
+  function guess() {
+    var it = playlist[currentIndex] || {};
+    var name = String(it.name || '').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_]+/g, ' ').trim();
+    var artist = String(it.artist || '').trim();
+    var numeric = /^[\d\s\-.]+$/.test(name);
+    return { q: (numeric ? artist : (artist && name.toLowerCase().indexOf(artist.toLowerCase()) < 0 ? artist + ' ' + name : name)).trim(), numeric: numeric };
+  }
+  function mmss(s) { s = Math.round(+s || 0); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+
+  function openFinder() {
+    if (currentIndex < 0 || !playlist[currentIndex]) { say('شغّل أغنية الأول'); return; }
+    if (currentMode !== 'audio') return;
+    var g = guess();
+    var forIdx = currentIndex;
+    AuraSheet.open({
+      title: 'دوّر على الكلمات', wide: false,
+      html: '<div class="au-lf"><p class="au-lf-note"></p>' +
+        '<div class="au-lf-row"><input class="up-input au-lf-q" type="search" dir="auto" autocomplete="off" enterkeyhint="search" placeholder="اسم الأغنية والمطرب"/>' +
+        '<button type="button" class="au-about-btn au-lf-go">دوّر</button></div>' +
+        '<ul class="au-lf-list" aria-live="polite"></ul>' +
+        '<p class="au-lf-foot">البحث بيتم على lrclib.net (مجاني). اسم الأغنية اللي بتكتبه هو اللي بيتبعت، ومفيش حاجة من ملفك بتتبعت. التعرّف على الكلمات من الصوت نفسه مش متاح من غير سيرفر.</p></div>',
+      onMount: function (api) {
+        var q = api.el.querySelector('.au-lf-q'), go = api.el.querySelector('.au-lf-go');
+        var list = api.el.querySelector('.au-lf-list'), note = api.el.querySelector('.au-lf-note');
+        q.value = g.q;
+        note.textContent = g.numeric && !g.q ? 'اسم الملف أرقام بس، اكتب اسم الأغنية والمطرب.' : 'عدّل الاسم لو النتيجة مش مظبوطة.';
+        var busy = 0;
+        function msg(t) { list.textContent = ''; var li = el('li', 'au-lf-msg'); li.textContent = t; list.appendChild(li); }
+        function search() {
+          var term = q.value.trim();
+          if (term.length < 2) { msg('اكتب اسم الأغنية.'); return; }
+          if (busy) return; busy = 1; go.disabled = true; msg('بدوّر…');
+          var ctl = window.AbortController ? new AbortController() : null;
+          var to = setTimeout(function () { if (ctl) ctl.abort(); }, 10000);
+          fetch(API + encodeURIComponent(term), { signal: ctl ? ctl.signal : undefined })
+            .then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); })
+            .then(function (res) {
+              res = (Array.isArray(res) ? res : []).filter(function (x) { return x && (x.syncedLyrics || x.plainLyrics); }).slice(0, 10);
+              if (!res.length) { msg('مفيش نتيجة. جرّب اسم تاني أو اكتب المطرب مع الأغنية.'); return; }
+              list.textContent = '';
+              res.forEach(function (x) {
+                var li = el('li', 'au-lf-item');
+                var b = el('button', 'au-lf-pick'); b.type = 'button';
+                var t = el('b'); t.textContent = String(x.trackName || '').slice(0, 80);
+                var s = el('span'); s.textContent = String(x.artistName || '').slice(0, 60) + (x.duration ? ' · ' + mmss(x.duration) : '');
+                var tag = el('i', x.syncedLyrics ? 'sync' : ''); tag.textContent = x.syncedLyrics ? 'متزامنة' : 'نص بس';
+                b.appendChild(t); b.appendChild(s); b.appendChild(tag);
+                b.addEventListener('click', function () {
+                  if (currentIndex !== forIdx) { say('الأغنية اتغيّرت'); return; }
+                  setLyrics(String(x.syncedLyrics || x.plainLyrics));
+                  try { document.getElementById('lyricsTA').value = String(x.syncedLyrics || x.plainLyrics); } catch (e) {}
+                  AuraSheet.close();
+                  say(x.syncedLyrics ? 'تم تحميل الكلمات' : 'تم تحميل الكلمات (من غير توقيت)');
+                });
+                li.appendChild(b); list.appendChild(li);
+              });
+            })
+            .catch(function () { msg(navigator.onLine === false ? 'مفيش نت دلوقتي.' : 'الخدمة مش بترد دلوقتي. جرّب كمان شوية.'); })
+            .then(function () { clearTimeout(to); busy = 0; go.disabled = false; });
+        }
+        go.addEventListener('click', search);
+        q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); search(); } });
+        if (g.q) search();
+      }
+    });
+  }
+  window.openLyricsFinder = openFinder;
+
+  function addFinderButtons() {
+    var targets = [
+      [document.querySelector('#lvEmpty .row'), 'add-btn'],
+      [card.querySelector('.au-np-lyrics'), 'au-about-btn']
+    ];
+    targets.forEach(function (t) {
+      if (!t[0] || t[0].querySelector('.au-lf-open')) return;
+      var b = el('button', t[1] + ' au-lf-open'); b.type = 'button'; b.textContent = 'دوّر على الكلمات أونلاين';
+      b.addEventListener('click', openFinder);
+      t[0].appendChild(b);
+    });
+  }
+  addFinderButtons();
 })();
