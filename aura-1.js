@@ -1,5 +1,5 @@
 /* single app version: About and Settings read it; sw.js VERSION is aura-<this> */
-window.AURA_VERSION = '2.4.1';
+window.AURA_VERSION = '2.5.0';
 /* Aura - performance core
    Picks the quality tier for this device and watches real frame cost so the
    optional decoration can switch itself off on a slow phone. No UI in here.
@@ -253,9 +253,10 @@ var AuraData = (function () {
   function read() {
     if (mem) return mem;
     try { mem = JSON.parse(localStorage.getItem(KEY) || 'null') || blank(); } catch (e) { mem = blank(); }
+    if (!mem || typeof mem !== 'object' || Array.isArray(mem)) mem = blank();
     ['fav', 'plays', 'settings'].forEach(function (k) { if (!mem[k] || typeof mem[k] !== 'object') mem[k] = {}; });
     if (!Array.isArray(mem.recent)) mem.recent = [];
-    if (typeof mem.seconds !== 'number') mem.seconds = 0;
+    if (typeof mem.seconds !== 'number' || !isFinite(mem.seconds) || mem.seconds < 0) mem.seconds = 0;
     return mem;
   }
   var t = null;
@@ -316,6 +317,8 @@ var AuraData = (function () {
       });
       n.recent = n.recent.filter(function (x) { return typeof x === 'string'; }).slice(0, 60);
       Object.keys(n.plays).forEach(function (k) { var q = n.plays[k]; if (!q || typeof q !== 'object') delete n.plays[k]; });
+      if (!isFinite(n.seconds) || n.seconds < 0) n.seconds = 0;
+      if (typeof n.settings.speed === 'number') n.settings.speed = Math.min(2, Math.max(0.5, isFinite(n.settings.speed) ? n.settings.speed : 1));
       mem = n;
       save();
       return true;
