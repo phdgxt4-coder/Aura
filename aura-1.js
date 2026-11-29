@@ -1,5 +1,5 @@
 /* single app version: About and Settings read it; sw.js VERSION is aura-<this> */
-window.AURA_VERSION = '2.4.0';
+window.AURA_VERSION = '2.4.1';
 /* Aura - performance core
    Picks the quality tier for this device and watches real frame cost so the
    optional decoration can switch itself off on a slow phone. No UI in here.
@@ -284,7 +284,9 @@ var AuraData = (function () {
     markPlay: function (it) {
       var d = read(), k = key(it);
       if (!k) return;
-      var p = d.plays[k] || { name: it.name, count: 0 };
+      var p = d.plays[k];
+      if (!p || typeof p !== 'object') p = { name: '', count: 0 };
+      if (typeof p.count !== 'number' || !isFinite(p.count)) p.count = 0;
       p.name = it.name; p.count++; p.at = Date.now();
       d.plays[k] = p;
       d.recent = [k].concat(d.recent.filter(function (x) { return x !== k; })).slice(0, 60);
@@ -312,6 +314,8 @@ var AuraData = (function () {
         if (!okType) throw new Error('bad file');
         n[k] = v;
       });
+      n.recent = n.recent.filter(function (x) { return typeof x === 'string'; }).slice(0, 60);
+      Object.keys(n.plays).forEach(function (k) { var q = n.plays[k]; if (!q || typeof q !== 'object') delete n.plays[k]; });
       mem = n;
       save();
       return true;
@@ -1878,15 +1882,18 @@ var AuraFocus = (function () {
     return [].filter.call(root.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'),
       function (n) { return n.offsetParent !== null || n === document.activeElement; });
   }
+  var stack = [];
   function trap(root, opts) {
     opts = opts || {};
     var last = document.activeElement, inerted = [];
+    stack.push(root);
     [].forEach.call(document.body.children, function (n) {
       if (n === root || n.contains(root) || /^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(n.tagName) ||
           n.hasAttribute('inert') || n.getAttribute('aria-live')) return;
       n.setAttribute('inert', ''); inerted.push(n);
     });
     function key(e) {
+      if (stack[stack.length - 1] !== root) return;
       if (e.key === 'Escape') { if (opts.onEscape) { e.preventDefault(); opts.onEscape(); } return; }
       if (e.key !== 'Tab') return;
       var f = focusables(root);
@@ -1904,6 +1911,7 @@ var AuraFocus = (function () {
     }, 30);
     return function release() {
       document.removeEventListener('keydown', key);
+      var si = stack.indexOf(root); if (si >= 0) stack.splice(si, 1);
       inerted.forEach(function (n) { n.removeAttribute('inert'); }); inerted = [];
       try { if (last && last.focus && document.contains(last)) last.focus({ preventScroll: true }); } catch (e) {}
     };
@@ -3615,6 +3623,7 @@ listenMedia('loadedmetadata', function () {
  var elGraph=videoEl,elPlain=elGraph.cloneNode(false);elPlain.removeAttribute('src');
  (window.__auraMediaListeners||[]).forEach(function(a){try{elPlain.addEventListener.apply(elPlain,a)}catch(e){}});
  function useEl(plain){
+  try{killHls()}catch(e){}
   var t=plain?elPlain:elGraph;if(videoEl===t)return;var o=videoEl;
   try{o.pause();o.removeAttribute('src');o.load()}catch(e){}
   try{t.volume=o.volume;t.muted=o.muted}catch(e){}
@@ -3649,14 +3658,20 @@ listenMedia('loadedmetadata', function () {
  setMode=function(m){if(first){first=false;try{refresh()}catch(e){}}return _sm(m)};
  var rtok=0,_pi=playIndex;
  function setBoost(g){try{if(window.__boost&&audioCtx)window.__boost.gain.setTargetAtTime(g,audioCtx.currentTime,.02)}catch(e){}}
- function killHls(){try{if(videoEl.__hls){videoEl.__hls.destroy();videoEl.__hls=null}}catch(e){}}
+ var hlsTok=0;
+ function killHls(){hlsTok++;try{if(videoEl.__hls){videoEl.__hls.destroy();videoEl.__hls=null}}catch(e){}}
  window.__killHls=killHls;
  function attachHls(u){
   if(videoEl.canPlayType('application/vnd.apple.mpegurl'))return;
   killHls();
-  var go=function(){try{var h=new Hls();h.on(Hls.Events.ERROR,function(ev,d){if(d&&d.fatal){killHls();try{loading.classList.remove('show');window.toast('البث مش شغال دلوقتي')}catch(e){}}});h.loadSource(u);h.attachMedia(videoEl);videoEl.__hls=h}catch(e){try{loading.classList.remove('show')}catch(x){}}};
+  var tok=++hlsTok;
+  var go=function(){if(tok!==hlsTok)return;try{var h=new Hls();h.on(Hls.Events.ERROR,function(ev,d){if(d&&d.fatal){killHls();try{loading.classList.remove('show');window.toast('البث مش شغال دلوقتي')}catch(e){}}});h.loadSource(u);h.attachMedia(videoEl);videoEl.__hls=h}catch(e){try{loading.classList.remove('show')}catch(x){}}};
   if(window.Hls)return go();
-  var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js';s.onload=go;document.head.appendChild(s);
+  var fail=function(){if(tok!==hlsTok)return;try{loading.classList.remove('show');window.toast('تعذّر تحميل مشغّل البث')}catch(e){}};
+  var s=document.getElementById('auHlsLib');
+  if(s){s.addEventListener('load',go);s.addEventListener('error',fail);return}
+  s=document.createElement('script');s.id='auHlsLib';s.src='https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js';
+  s.addEventListener('load',go);s.addEventListener('error',function(){try{s.remove()}catch(e){}fail()});document.head.appendChild(s);
  }
  function titleUI(it){
   $('trackTitle').textContent=it.name;$('miniTitle').textContent=it.name;
