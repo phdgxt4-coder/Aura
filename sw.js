@@ -1,7 +1,7 @@
-/* Aura - service worker (single file build)
-   The shell is cached so the player opens instantly and works offline. Media is
-   never cached here: picked files live in IndexedDB, device media is read by the
-   native layer, so caching them again would double the storage. */
+/* Aura - service worker
+   The shell is cached so the player opens instantly and works offline. Media
+   files are never cached here: they live in IndexedDB (picked files) or on the
+   device (APK), so caching them again would double the storage. */
 var VERSION = 'aura-2.2.1';
 var SHELL = ['./', './index.html', './manifest.webmanifest', './aura-1.js', './aura-2.js', './icon.svg'];
 
@@ -23,11 +23,13 @@ self.addEventListener('fetch', function (e) {
   var url;
   try { url = new URL(req.url); } catch (x) { return; }
   if (url.origin !== location.origin) return;
+
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).catch(function () { return caches.match('./index.html'); }));
     return;
   }
-  /* stale-while-revalidate: cache answers instantly, a fresh copy replaces it */
+  /* stale-while-revalidate: the cached copy answers instantly, a fresh copy
+     replaces it in the background so the next visit gets the update */
   e.respondWith(caches.match(req).then(function (hit) {
     var net = fetch(req).then(function (res) {
       if (res && res.ok) { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(req, copy); }); }
