@@ -35,6 +35,16 @@
   function fsOpen() { return card.classList.contains('fs'); }
   function currentItem() { return playlist[currentIndex] || null; }
 
+  /* Media events do not bubble, but they still travel down through capture,
+     and listening on the document survives the element swap that
+     platform/bridge.js does (it replaces videoEl with a clone). */
+  function onMedia(type, fn) {
+    document.addEventListener(type, function (e) {
+      var t = e.target;
+      if (t && (t === videoEl || t.tagName === 'VIDEO' || t.tagName === 'AUDIO')) fn(e);
+    }, true);
+  }
+
   /* ------------------------------------------------------------------ *
    * backdrop: the cover, blurred, behind everything                     *
    * ------------------------------------------------------------------ */
@@ -81,7 +91,7 @@
   var lyrEmpty = lyrics.querySelector('.au-np-lyr-empty');
   stageWrap.parentNode.insertBefore(lyrics, stageWrap.nextSibling);
 
-  var builtFor = null, lineEls = [], lyrIdx = -2, userScrollUntil = 0;
+  var builtFor = null, lineEls = [], lyrIdx = -2, userScrollUntil = 0, autoScrollUntil = 0;
 
   function buildLyrics() {
     var data = lyricsData || [];
@@ -126,14 +136,16 @@
     seekTo(parseFloat(n.getAttribute('data-t')));
   });
   lyrScroll.addEventListener('scroll', function () {
-    /* a deliberate scroll pauses auto-centering for a few seconds */
+    /* a deliberate scroll pauses auto-centering for a few seconds; the scroll
+       our own centering causes must not count as deliberate */
+    if (Date.now() < autoScrollUntil) return;
     userScrollUntil = Date.now() + 4000;
   }, { passive: true });
 
   function paintLyrics() {
     if (!lyrics.classList.contains('on')) return;
     var data = lyricsData || [];
-    if (data !== builtFor || !lineEls.length) buildLyrics();
+    if (data !== builtFor) buildLyrics();   /* lyrics can land after the pane opened */
     if (!lineEls.length) return;
     var t = videoEl.currentTime || 0, idx = -1;
     for (var i = 0; i < data.length; i++) {
@@ -144,6 +156,7 @@
     lyrIdx = idx;
     lineEls.forEach(function (n, i) { n.classList.toggle('now', i === idx); });
     if (idx >= 0 && lineEls[idx] && Date.now() > userScrollUntil) {
+      autoScrollUntil = Date.now() + 900;
       AuraMotion.centerIn(lyrScroll, lineEls[idx], !RM.matches);
     }
   }
@@ -173,19 +186,11 @@
     speedBtn.classList.toggle('on', v !== 1);
   }
   function applySpeed(v) {
-    try { videoEl.defaultPlaybackRate = v; videoEl.playbackRate = v; } catch (e) {}
+    try { videoEl.playbackRate = v; } catch (e) {}
     AuraData.setSetting('speed', v);
     paintSpeed();
     try { if (window.toast) window.toast('السرعة: ' + String(v).replace('.', '٫') + '×'); } catch (e) {}
   }
-  function reapplySpeed() {
-    var v = +AuraData.setting('speed', 1) || 1;
-    try { videoEl.defaultPlaybackRate = v; videoEl.playbackRate = v; } catch (e) {}
-  }
-  listenMedia('loadedmetadata', reapplySpeed);
-  listenMedia('ratechange', function () {
-    paintSpeed();
-  });
   speedBtn.addEventListener('click', function () {
     var cur = +AuraData.setting('speed', 1) || 1;
     var i = SPEEDS.indexOf(cur);
@@ -252,20 +257,24 @@
     return out;
   }
 
+  var MAX_WAVE_BYTES = 25 * 1024 * 1024;          /* decoding is not free: big files keep the plain bar */
+
   function requestPeaks(item) {
     peaks = null;
     wave.classList.remove('ready');
     if (!item || item.isVideo || !item.file) return;
-    if (AuraPerf.tier === 'low') return;            /* slow phone: keep the plain bar */
-    if (item.file.size > 25 * 1024 * 1024) return;  /* decoding a huge file would stall the page */
+    if (AuraPerf.tier === 'low' || AuraPerf.lite) return;   /* slow phone: keep the plain bar */
+    if (item.file.size && item.file.size > MAX_WAVE_BYTES) return;
     var key = (AuraData.key(item) || '') + '|' + (item.url || '');
     peaksKey = key;
     if (peaksCache[key]) { peaks = peaksCache[key]; wave.classList.add('ready'); drawWave(); return; }
     var Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     if (!Ctx) return;
     var token = ++decodeToken;
-    var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 200); };
-    idle(function () { readBlob(item.file, function (buf) {
+    var idle = window.requestIdleCallback || function (fn) { return setTimeout(fn, 280); };
+    idle(function () {
+    if (token !== decodeToken) return;
+    readBlob(item.file, function (buf) {
       if (!buf || token !== decodeToken) return;
       var octx, done = false;
       try { octx = new Ctx(1, 1, 4000); } catch (e) { return; }
@@ -284,22 +293,38 @@
         var ret = octx.decodeAudioData(buf, ok, fail);
         if (ret && ret.then) ret.then(ok, fail);
       } catch (e) { fail(); }
-    }); });
+    });
+    });
   }
+
+  var sizeKey = '', themeKey = '', colPrim = '122,162,255', colSec = '177,127,255', rtlWave = false;
 
   function sizeWave() {
     if (!wave.clientWidth) return false;
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var w = wave.clientWidth, h = wave.clientHeight || 26;
+    var key = wave.clientWidth + 'x' + wave.clientHeight + 'x' + dpr;
+    if (key === sizeKey) return true;             /* resizing clears the canvas: only when it really changed */
+    waveW = wave.clientWidth;
+    waveH = wave.clientHeight || 26;
+    wave.width = Math.round(waveW * dpr);
+    wave.height = Math.round(waveH * dpr);
     var cx = wave.getContext('2d');
     if (!cx) return false;
-    if (w !== waveW || h !== waveH || wave._dpr !== dpr) {   /* resizing clears the canvas, so only when needed */
-      waveW = w; waveH = h; wave._dpr = dpr;
-      wave.width = Math.round(w * dpr);
-      wave.height = Math.round(h * dpr);
-    }
     cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    sizeKey = key;
     return true;
+  }
+
+  /* the palette and the writing direction only change with the theme */
+  function palette() {
+    var de = document.documentElement;
+    var key = (de.className || '') + '|' + (de.getAttribute('dir') || '') + '|' + (de.getAttribute('data-theme') || '');
+    if (key === themeKey) return;
+    themeKey = key;
+    var css = getComputedStyle(de);
+    colPrim = (css.getPropertyValue('--primary') || '122,162,255').trim();
+    colSec = (css.getPropertyValue('--secondary') || '177,127,255').trim();
+    rtlWave = (css.direction || de.getAttribute('dir') || 'rtl') === 'rtl';
   }
 
   function drawWave() {
@@ -309,17 +334,11 @@
     if (!cx) return;
     cx.clearRect(0, 0, waveW, waveH);
     var ratio = videoEl.duration ? Math.min(1, (videoEl.currentTime || 0) / videoEl.duration) : 0;
-    if (!wave._col || wave._colKey !== peaksKey) {
-      var css = getComputedStyle(document.documentElement);
-      wave._col = [(css.getPropertyValue('--primary') || '122,162,255').trim(),
-                   (css.getPropertyValue('--secondary') || '177,127,255').trim()];
-      wave._colKey = peaksKey;
-    }
-    var prim = wave._col[0], sec = wave._col[1];
-    var rtl = document.documentElement.dir === 'rtl' || getComputedStyle(wave).direction === 'rtl';
+    palette();
+    var prim = colPrim, sec = colSec;
     var n = peaks.length, gap = 1.6, bw = Math.max(1.2, (waveW - gap * (n - 1)) / n), mid = waveH / 2;
     for (var i = 0; i < n; i++) {
-      var x = rtl ? waveW - bw - i * (bw + gap) : i * (bw + gap);
+      var x = rtlWave ? (waveW - (i * (bw + gap)) - bw) : (i * (bw + gap));
       var h = Math.max(2, peaks[i] * (waveH - 2));
       var played = (i + .5) / n <= ratio;
       cx.fillStyle = played ? 'rgba(' + prim + ',.95)' : 'rgba(255,255,255,.22)';
@@ -403,15 +422,19 @@
     userScrollUntil = 0;
   }
 
-  /* nowplaying.js opens and closes through its own setOpen(), so the only
-     reliable signal is the class on the card itself */
-  var wasOpen = false;
-  new MutationObserver(function () {
-    var now = fsOpen();
-    if (now === wasOpen) return;
-    wasOpen = now;
-    if (now) onOpen(); else onClose();
-  }).observe(card, { attributes: true, attributeFilter: ['class'] });
+  /* nowplaying.js opens and closes through its own private setOpen(), so
+     wrapping the window globals only caught the calls that went through them.
+     Watching the card class catches every route: the cover tap, the close
+     button, the swipe down and the queue shortcut. */
+  var wasFs = fsOpen();
+  if (window.MutationObserver) {
+    new MutationObserver(function () {
+      var now = fsOpen();
+      if (now === wasFs) return;
+      wasFs = now;
+      if (now) onOpen(); else onClose();
+    }).observe(card, { attributes: true, attributeFilter: ['class'] });
+  }
 
   /* a track change while the player is up repaints everything in place */
   var _play = playIndex;
@@ -430,8 +453,13 @@
   /* ------------------------------------------------------------------ *
    * live updates                                                        *
    * ------------------------------------------------------------------ */
+  function reapplySpeed() {
+    var v = +AuraData.setting('speed', 1) || 1;
+    try { videoEl.defaultPlaybackRate = v; videoEl.playbackRate = v; } catch (e) {}
+  }
+
   var lastPaint = 0;
-  listenMedia('timeupdate', function () {
+  onMedia('timeupdate', function () {
     if (!fsOpen()) return;
     var now = Date.now();
     if (now - lastPaint < 180) return;
@@ -442,9 +470,22 @@
       if (Math.abs(ratio - lastRatio) > .004) drawWave();
     }
   });
-  listenMedia('seeked', function () { if (peaks && fsOpen()) drawWave(); });
-  listenMedia('play', function () { if (peaks && fsOpen()) drawWave(); });
-  listenMedia('loadedmetadata', function () { if (peaks && fsOpen()) drawWave(); });
+  onMedia('seeked', function () { if (peaks && fsOpen()) drawWave(); });
+  onMedia('play', function () { if (peaks && fsOpen()) drawWave(); });
+  /* a new source resets playbackRate, so put the saved speed back each time */
+  onMedia('loadedmetadata', function () {
+    reapplySpeed();
+    if (peaks && fsOpen()) drawWave();
+  });
+  onMedia('emptied', reapplySpeed);
+  /* if another screen changes the rate, the chip follows it */
+  onMedia('ratechange', function () {
+    var v = videoEl.playbackRate || 1;
+    if (Math.abs(v - (+AuraData.setting('speed', 1) || 1)) > 0.01) {
+      try { AuraData.setSetting('speed', v); } catch (e) {}
+      paintSpeed();
+    }
+  });
 
   var rz = 0;
   window.addEventListener('resize', function () {
@@ -465,7 +506,7 @@
     var html = '<ul class="au-queue" role="listbox">' + rows.map(function (r) {
       var src = r.it.thumb || r.it.cover || '';
       src = src ? (window.safeImgSrc ? safeImgSrc(src) : '') : '';
-      var art = src ? '<img src="' + src + '" alt="" loading="lazy" decoding="async"/>' : ICON.note;
+      var art = src ? '<img src="' + escapeHtml(src) + '" alt="" loading="lazy" decoding="async"/>' : ICON.note;
       return '<li class="au-q-row' + (r.i === currentIndex ? ' on' : '') + '" data-i="' + r.i + '" role="option" tabindex="0">' +
         '<span class="au-q-art">' + art + '</span>' +
         '<span class="au-q-meta"><b>' + escapeHtml(r.it.name || 'بدون اسم') + '</b>' +
@@ -518,6 +559,7 @@
   var SEEN = 'onboarded';
   var root = document.documentElement;
   var overlay = null, track = null, dots = [], slides = [], idx = 0, open = false, lastFocus = null;
+  var inerted = [];
 
   var PAGES = [
     {
@@ -532,7 +574,7 @@
     {
       kicker: 'على جهازك',
       title: 'مكتبتك معاك',
-      body: 'ضيف ملفاتك من التليفون. كل حاجة بتتخزن على الجهاز — مفيش حساب، وملفاتك مبتتبعتش لأي سيرفر.',
+      body: 'ضيف ملفاتك من التليفون. كل حاجة بتتخزن على الجهاز — مفيش حساب ومفيش رفع لأي سيرفر.',
       art: '<div class="au-art au-art-b" aria-hidden="true">' +
         '<span class="au-art-card c1"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>' +
         '<span class="au-art-card c2"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg></span>' +
@@ -650,6 +692,38 @@
     AuraMotion.haptic(6);
   }
 
+  /* ------------------------------------------------------------------ *
+   * focus: the dialog keeps the keyboard inside it, and the page behind  *
+   * it stops taking focus or clicks while it is open                     *
+   * ------------------------------------------------------------------ */
+  function focusables() {
+    var all = overlay.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])');
+    return [].filter.call(all, function (n) { return !n.disabled && n.offsetParent !== null; });
+  }
+
+  function trap(e) {
+    if (e.key !== 'Tab') return;
+    var f = focusables();
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+
+  function setInert(on) {
+    if (on) {
+      [].forEach.call(document.body.children, function (n) {
+        if (n === overlay || /^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(n.tagName)) return;
+        if (n.hasAttribute('inert')) return;
+        n.setAttribute('inert', '');
+        inerted.push(n);
+      });
+    } else {
+      inerted.forEach(function (n) { n.removeAttribute('inert'); });
+      inerted = [];
+    }
+  }
+
   function bindSwipe() {
     var view = overlay.querySelector('.au-onb-view');
     var x0 = 0, y0 = 0, dragging = false, dx = 0, w = 0;
@@ -657,8 +731,8 @@
       if (e.pointerType === 'mouse' && e.button > 0) return;
       dragging = true; dx = 0; x0 = e.clientX; y0 = e.clientY;
       w = view.clientWidth;
-      try { view.setPointerCapture(e.pointerId); } catch (err) {}
       track.style.transition = 'none';
+      try { view.setPointerCapture(e.pointerId); } catch (err) {}
     });
     view.addEventListener('pointermove', function (e) {
       if (!dragging) return;
@@ -678,7 +752,8 @@
     }
     view.addEventListener('pointerup', end);
     view.addEventListener('pointercancel', end);
-    view.addEventListener('pointerleave', end);
+    /* pointerleave is not an end: with the pointer captured, leaving the box
+       mid drag is normal and must not cancel the swipe */
   }
 
   function show() {
@@ -688,6 +763,8 @@
     idx = 0;
     overlay.classList.add('show');
     root.classList.add('au-onb-open');
+    setInert(true);
+    document.addEventListener('keydown', trap);
     paint();
     setTimeout(function () {
       var b = overlay.querySelector('[data-act="next"]');
@@ -698,17 +775,7 @@
 
   function keys(e) {
     if (!open) return;
-    if (e.key === 'Escape') { e.preventDefault(); dismiss(); return; }
-    if (e.key === 'Tab' && overlay) {
-      var f = [].filter.call(overlay.querySelectorAll('button,a[href],input,[tabindex]:not([tabindex="-1"])'), function (n) { return !n.disabled && n.offsetParent !== null; });
-      if (f.length) {
-        var first = f[0], last = f[f.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-        else if (!overlay.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
-      }
-    }
-
+    if (e.key === 'Escape') { e.preventDefault(); dismiss(); }
     else if (e.key === 'ArrowLeft') go(idx + 1);
     else if (e.key === 'ArrowRight') go(idx - 1);
   }
@@ -718,23 +785,30 @@
     open = false;
     overlay.classList.remove('show');
     root.classList.remove('au-onb-open');
+    setInert(false);
     document.removeEventListener('keydown', keys);
+    document.removeEventListener('keydown', trap);
     if (lastFocus && lastFocus.focus) try { lastFocus.focus({ preventScroll: true }); } catch (e) {}
   }
 
-  function removeLater() {
-    var gone = overlay;
-    setTimeout(function () {
-      if (gone && gone.parentNode && gone !== overlay) gone.parentNode.removeChild(gone);
-      else if (gone && gone === overlay && !open) { if (gone.parentNode) gone.parentNode.removeChild(gone); overlay = null; }
-    }, 420);
-  }
-  /* Escape closes it for now; only Skip or Finish remember that it was seen */
-  function dismiss() { hide(); removeLater(); }
+  /* skip or the last button: this is a decision, so it is remembered */
   function finish() {
     try { AuraData.setSetting(SEEN, true); } catch (e) {}
+    closeAndRemove();
+  }
+
+  /* escape: closed for now, not marked as seen, so the intro can come back */
+  function dismiss() {
+    closeAndRemove();
+  }
+
+  function closeAndRemove() {
+    var node = overlay;              /* the node leaving, not whatever overlay points at in 420 ms */
     hide();
-    removeLater();
+    setTimeout(function () {
+      if (node && node.parentNode) node.parentNode.removeChild(node);
+      if (overlay === node) overlay = null;
+    }, 420);
   }
 
   window.openOnboarding = function () {
@@ -767,19 +841,20 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.1.0';
+  var VERSION = '2.2.1';
   var REPO = 'https://github.com/phdgxt4-coder/Aura';
   var root = document.documentElement;
-  var page = null, open = false, lastFocus = null;
+  var page = null, open = false, lastFocus = null, inerted = [];
 
   var SECTIONS = [
     {
       h: 'إيه هو Aura',
-      p: 'مشغّل أغاني وفيديوهات عربي للهواتف. بيشتغل من غير حساب، ومن غير ما يرفع أي ملف بتاعك، وبعد أول فتح بيشتغل أوف لاين.'
+      p: 'مشغّل أغاني وفيديوهات عربي للهواتف. ملفاتك بتشتغل من غير حساب، ومفيش أي ملف من ملفاتك بيترفع لسيرفر. التطبيق بيكمّل شغل من غير نت بعد أول تحميل، على الملفات اللي على جهازك.'
     },
     {
       h: 'المطوّر',
-      p: 'عمرو — المشروع مفتوح على GitHub.',
+      p: 'المشروع مفتوح على GitHub.',
+      name: '\ud835\udcdc\ud835\udcde\ud835\udce1\ud835\udcd0',
       link: { href: REPO, label: 'المستودع على GitHub' }
     },
     {
@@ -795,15 +870,16 @@
       p: 'مفيش أُطر عمل ولا مكتبات واجهة: كل الكود JavaScript عادي و SVG مكتوب للمشروع.',
       rows: [
         ['أيقونات الواجهة', 'SVG مرسومة لمشروع Aura'],
-        ['خط الواجهة', 'Cairo — رخصة SIL Open Font License'],
-        ['خلفية الأرض', 'صور من أمثلة three.js — رخصة MIT'],
-        ['بثّ الروابط (HLS)', 'hls.js — رخصة Apache 2.0']
+        ['خط الواجهة', 'Cairo من Google Fonts — رخصة SIL Open Font License'],
+        ['خلفية الأرض', 'صور من أمثلة three.js عبر jsDelivr — رخصة MIT'],
+        ['بثّ الروابط (HLS)', 'hls.js من cdnjs — رخصة Apache 2.0'],
+        ['يوتيوب وفيميو', 'مشغّل مدمج من عندهم لما تفتح رابط']
       ]
     },
     {
       h: 'الخصوصية',
-      p: 'ملفاتك وإعداداتك بتفضل على جهازك (IndexedDB و localStorage). مفيش تتبّع ومفيش تحليلات ومفيش رفع لملفاتك. الخطوط من Google Fonts وبعض الإضافات (زي مشغل يوتيوب أو فيمو لو شغّلت رابط) بتتحمّل من الإنترنت.',
-      p2: 'الإنترنت بيتستخدم بس في حاجات اختيارية: الخط، وخلفية الأرض، وبثّ الروابط لو استخدمتها.'
+      p: 'ملفاتك وإعداداتك بتفضل على جهازك (IndexedDB و localStorage). مفيش حساب، مفيش رفع لملفاتك، ومفيش تتبّع أو تحليلات من التطبيق نفسه.',
+      p2: 'وفي حاجات بتيجي من بره: الخط من Google Fonts، خلفية الأرض من jsDelivr، مكتبة hls.js من cdnjs، ولو فتحت رابط يوتيوب أو فيميو الفيديو بيشتغل من عندهم. السيرفرات دي بتشوف الـ IP بتاعك زي أي موقع بتزوره.'
     },
     {
       h: 'الشروط',
@@ -833,11 +909,12 @@
       '<div class="au-about-scroll">' +
       '<section class="au-about-hero">' +
       '<span class="au-about-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></span>' +
-      '<h2>Aura</h2><p>مشغّل أغاني وفيديوهات — عربي، أوفلاين، على جهازك.</p>' +
+      '<h2>Aura</h2><p>مشغّل أغاني وفيديوهات — عربي، على جهازك.</p>' +
       '</section>';
 
     SECTIONS.forEach(function (s) {
       html += '<section class="au-about-sec au-reveal"><h3>' + esc(s.h) + '</h3>';
+      if (s.name) html += '<p class="au-about-dev" dir="ltr"><span class="au-dev-name">' + esc(s.name) + '</span></p>';
       if (s.p) html += '<p>' + esc(s.p) + '</p>';
       if (s.p2) html += '<p>' + esc(s.p2) + '</p>';
       if (s.rows) {
@@ -872,12 +949,42 @@
     });
   }
 
+  function focusables() {
+    var all = page.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])');
+    return [].filter.call(all, function (n) { return !n.disabled && n.offsetParent !== null; });
+  }
+
+  function trap(e) {
+    if (e.key !== 'Tab') return;
+    var f = focusables();
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+
+  function setInert(on) {
+    if (on) {
+      [].forEach.call(document.body.children, function (n) {
+        if (n === page || /^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(n.tagName)) return;
+        if (n.hasAttribute('inert')) return;
+        n.setAttribute('inert', '');
+        inerted.push(n);
+      });
+    } else {
+      inerted.forEach(function (n) { n.removeAttribute('inert'); });
+      inerted = [];
+    }
+  }
+
   function show() {
     if (!page) build();
     lastFocus = document.activeElement;
     open = true;
     page.classList.add('show');
     root.classList.add('au-about-open');
+    setInert(true);
+    document.addEventListener('keydown', trap);
     var scroller = page.querySelector('.au-about-scroll');
     if (scroller) scroller.scrollTop = 0;
     AuraMotion.reveal(page.querySelectorAll('.au-reveal'));
@@ -896,22 +1003,13 @@
     open = false;
     page.classList.remove('show');
     root.classList.remove('au-about-open');
+    setInert(false);
     document.removeEventListener('keydown', keys);
+    document.removeEventListener('keydown', trap);
     if (lastFocus && lastFocus.focus) try { lastFocus.focus({ preventScroll: true }); } catch (e) {}
   }
 
-  function keys(e) {
-    if (e.key === 'Escape') { e.preventDefault(); hide(); return; }
-    if (e.key === 'Tab' && page) {
-      var f = [].filter.call(page.querySelectorAll('button,a[href],input,[tabindex]:not([tabindex="-1"])'), function (n) { return !n.disabled && n.offsetParent !== null; });
-      if (f.length) {
-        var first = f[0], last = f[f.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-        else if (!page.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
-      }
-    }
-  }
+  function keys(e) { if (e.key === 'Escape') { e.preventDefault(); hide(); } }
 
   window.openAbout = show;
 
