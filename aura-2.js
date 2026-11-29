@@ -842,7 +842,6 @@
   'use strict';
 
   var VERSION = '2.3.0';
-  var REPO = 'https://github.com/phdgxt4-coder/Aura';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
@@ -853,16 +852,13 @@
     },
     {
       h: 'المطوّر',
-      p: 'المشروع مفتوح على GitHub.',
-      name: '\ud835\udcdc\ud835\udcde\ud835\udce1\ud835\udcd0',
-      link: { href: REPO, label: 'المستودع على GitHub' }
+      name: '\ud835\udcdc\ud835\udcde\ud835\udce1\ud835\udcd0'
     },
     {
       h: 'الإصدار',
       rows: [
         ['إصدار التطبيق', VERSION],
-        ['الواجهة', 'عربي (RTL)'],
-        ['التشغيل', 'على الجهاز — بدون سيرفر']
+        ['الواجهة', 'عربي (RTL)']
       ]
     },
     {
