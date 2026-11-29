@@ -1,0 +1,32 @@
+{
+ "name": "Aura — مشغّل أغاني وفيديوهات",
+ "short_name": "Aura",
+ "description": "مشغّل أغاني وفيديوهات عربي للهواتف، يعمل بدون إنترنت.",
+ "lang": "ar",
+ "dir": "rtl",
+ "start_url": ".",
+ "scope": ".",
+ "display": "standalone",
+ "orientation": "any",
+ "background_color": "#06080f",
+ "theme_color": "#06080f",
+ "categories": [
+  "music",
+  "video",
+  "entertainment"
+ ],
+ "icons": [
+  {
+   "src": "icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
+  },
+  {
+   "src": "icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "maskable"
+  }
+ ]
+}
