@@ -1,3 +1,192 @@
+/* Aura - Motion helpers
+   Shared spring, transition and gesture primitives for the builder layer.
+   Nothing here reads app state and nothing here is required by playback:
+   every call degrades to "apply the end state now" when animation is not
+   available or the user asked for less motion. */
+var AuraMotion = (function () {
+  'use strict';
+
+  var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  /* Reduced motion also covers the runtime "slow device" flag, so a phone that
+     could not hold frames never pays for transitions again. */
+  function reduce() {
+    return mq.matches || document.documentElement.classList.contains('perf-low');
+  }
+
+  var EASE = {
+    out: 'cubic-bezier(.22,1,.36,1)',
+    inOut: 'cubic-bezier(.65,0,.35,1)',
+    spring: 'cubic-bezier(.34,1.56,.64,1)',
+    soft: 'cubic-bezier(.4,0,.2,1)'
+  };
+
+  function canAnimate(el) { return !!(el && el.animate); }
+
+  /* one safe wrapper: never throws, never leaves a "backwards" fill behind */
+  function animate(el, frames, opts) {
+    if (!canAnimate(el) || reduce()) return null;
+    var o = opts || {};
+    var conf = {
+      duration: o.duration == null ? 320 : o.duration,
+      delay: o.delay || 0,
+      easing: o.easing || EASE.out,
+      fill: o.fill || 'both',
+      iterations: o.iterations || 1
+    };
+    if (o.direction) conf.direction = o.direction;
+    var a;
+    try { a = el.animate(frames, conf); } catch (e) { return null; }
+    if (o.fill !== 'forwards') {
+      a.addEventListener('finish', function () { try { a.cancel(); } catch (e) {} });
+    }
+    return a;
+  }
+
+  /* number tween on rAF: for values CSS cannot transition (canvas, scroll) */
+  function to(from, to, dur, step, done, easeFn) {
+    var t0 = 0, raf = 0, cancelled = false;
+    var ease = easeFn || function (t) { return 1 - Math.pow(1 - t, 3); };
+    function frame(now) {
+      if (cancelled) return;
+      if (!t0) t0 = now;
+      var k = Math.min(1, (now - t0) / Math.max(1, dur));
+      try { step(from + (to - from) * ease(k), k); } catch (e) {}
+      if (k < 1) raf = requestAnimationFrame(frame);
+      else if (done) { try { done(); } catch (e) {} }
+    }
+    if (reduce() || !window.requestAnimationFrame) {
+      try { step(to, 1); } catch (e) {}
+      if (done) { try { done(); } catch (e) {} }
+      return function () {};
+    }
+    raf = requestAnimationFrame(frame);
+    return function () { cancelled = true; cancelAnimationFrame(raf); };
+  }
+
+  /* FLIP: measure, mutate the DOM, then play the difference away.
+     Used for the cover lifting into the full screen player and for list moves. */
+  function flip(el, mutate, opts) {
+    if (!el || !el.getBoundingClientRect) { if (mutate) mutate(); return null; }
+    var first = el.getBoundingClientRect();
+    if (mutate) mutate();
+    var last = el.getBoundingClientRect();
+    var dx = first.left - last.left, dy = first.top - last.top;
+    var sx = last.width ? first.width / last.width : 1;
+    var sy = last.height ? first.height / last.height : 1;
+    if (reduce() || !canAnimate(el)) return null;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < .01 && Math.abs(sy - 1) < .01) return null;
+    var radius = (opts && opts.radius) || 0;
+    var frames = [
+      { transform: 'translate3d(' + dx + 'px,' + dy + 'px,0) scale(' + sx + ',' + sy + ')', borderRadius: radius + 'px', opacity: .9 },
+      { transform: 'none', borderRadius: '0px', opacity: 1 }
+    ];
+    return animate(el, frames, { duration: (opts && opts.duration) || 520, easing: EASE.out });
+  }
+
+  /* stagger a group of elements into place; `step` is the gap in ms */
+  function stagger(els, frames, opts) {
+    var list = [].slice.call(els || []);
+    if (!list.length) return [];
+    var o = opts || {};
+    return list.map(function (el, i) {
+      return animate(el, frames, {
+        duration: o.duration || 460,
+        delay: (o.delay || 0) + i * (o.step == null ? 45 : o.step),
+        easing: o.easing || EASE.out,
+        fill: o.fill || 'both'
+      });
+    });
+  }
+
+  /* press feedback that does not fight :active styles already in CSS:
+     it only adds a class, so the CSS layer owns the actual transform. */
+  function press(el, opts) {
+    if (!el || el.__auPress) return;
+    el.__auPress = true;
+    var o = opts || {};
+    el.addEventListener('pointerdown', function () { el.classList.add('au-press'); }, { passive: true });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+      el.addEventListener(ev, function () { el.classList.remove('au-press'); }, { passive: true });
+    });
+    if (o.haptic) {
+      el.addEventListener('pointerdown', function () { haptic(8); }, { passive: true });
+    }
+  }
+
+  function haptic(ms) {
+    try { if (navigator.vibrate && !reduce()) navigator.vibrate(ms || 8); } catch (e) {}
+  }
+
+  /* entrance when an element scrolls into view (used by the About page) */
+  function reveal(els, opts) {
+    var list = [].slice.call(els || []);
+    if (!list.length) return;
+    if (reduce() || !('IntersectionObserver' in window)) {
+      list.forEach(function (el) { el.classList.add('au-in'); });
+      return;
+    }
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        e.target.classList.add('au-in');
+        io.unobserve(e.target);
+      });
+    }, { threshold: .12, rootMargin: '0px 0px -8% 0px' });
+    list.forEach(function (el) { io.observe(el); });
+  }
+
+  /* a scroll listener that only fires when the value really changed */
+  function onScroll(el, fn) {
+    var last = -1, raf = 0;
+    function run() {
+      raf = 0;
+      var y = el === window ? (window.pageYOffset || 0) : el.scrollTop;
+      if (y === last) return;
+      last = y;
+      fn(y);
+    }
+    function on() { if (!raf) raf = requestAnimationFrame(run); }
+    el.addEventListener('scroll', on, { passive: true });
+    return function () { el.removeEventListener('scroll', on); };
+  }
+
+  /* smooth scroll that respects reduced motion */
+  function scrollTo(el, top, opts) {
+    if (!el) return;
+    var behavior = reduce() ? 'auto' : ((opts && opts.behavior) || 'smooth');
+    try { el.scrollTo({ top: top, behavior: behavior }); }
+    catch (e) { el.scrollTop = top; }
+  }
+
+  /* keeps a child vertically centred inside a scroll box (lyrics) */
+  function centerIn(box, child, animateIt) {
+    if (!box || !child) return;
+    var b = box.getBoundingClientRect(), c = child.getBoundingClientRect();
+    var target = box.scrollTop + (c.top - b.top) - (box.clientHeight - c.height) / 2;   /* independent of offsetParent */
+    if (target < 0) target = 0;
+    var max = box.scrollHeight - box.clientHeight;
+    if (target > max) target = max;
+    scrollTo(box, target, { behavior: animateIt === false ? 'auto' : 'smooth' });
+  }
+
+  return {
+    reduce: reduce,
+    ease: EASE,
+    animate: animate,
+    to: to,
+    flip: flip,
+    stagger: stagger,
+    press: press,
+    haptic: haptic,
+    reveal: reveal,
+    onScroll: onScroll,
+    scrollTo: scrollTo,
+    centerIn: centerIn
+  };
+})();
+
+;
 /* Aura - Full screen player (builder layer)
    Owns the look and the extra surfaces of the full screen player: the cover
    backdrop, the track bar, the lyrics pane, a real waveform decoded from the
@@ -841,7 +1030,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.3.1';
+  var VERSION = window.AURA_VERSION || '2.4.0';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
@@ -910,7 +1099,7 @@
 
     SECTIONS.forEach(function (s) {
       html += '<section class="au-about-sec au-reveal"><h3>' + esc(s.h) + '</h3>';
-      if (s.name) html += '<p class="au-about-dev" dir="ltr"><span class="au-dev-name" aria-hidden="true">' + esc(s.name) + '</span><span class="au-sr">MORA</span></p>';
+      if (s.name) html += '<p class="au-about-dev" dir="ltr"><span class="au-dev-name" aria-hidden="true">' + esc(s.name) + '</span><span class="au-sr" lang="en">MORA</span></p>';
       if (s.p) html += '<p>' + esc(s.p) + '</p>';
       if (s.p2) html += '<p>' + esc(s.p2) + '</p>';
       if (s.rows) {
@@ -1093,7 +1282,7 @@
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function safeUrl(u) { return typeof u === 'string' && /^https:\/\//i.test(u) ? u : ''; }
-  function toArabicDigits(n) { return String(n).replace(/\d/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; }); }
+  function toArabicDigits(n) { n = Number(n); if (!isFinite(n)) n = 0; return String(n).replace(/\d/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; }); }
 
   function ago(ts) {
     if (!ts) return '';
@@ -1509,7 +1698,7 @@
       if (!s) return;
       if (s.status) state.status = s.status;
       if (s.items) state.items = s.items.filter(function (x) { return x && typeof x === 'object'; });
-      if (s.updatedAt != null) state.updatedAt = s.updatedAt;
+      if (s.updatedAt != null) state.updatedAt = isFinite(Number(s.updatedAt)) ? Number(s.updatedAt) : 0;
       if (s.fromCache != null) state.fromCache = !!s.fromCache;
       render();
     },
@@ -1606,6 +1795,7 @@
   var KEY = 'aura_feed_cache_v1';
   var MAX_ITEMS = 60, MAX_TEXT = 600;
   var TYPES = { video: 1, image: 1, text: 1 };
+  function okType(t) { return typeof t === 'string' && Object.prototype.hasOwnProperty.call(TYPES, t); }
   var busy = false;
 
   function str(v, n) { return typeof v === 'string' ? v.slice(0, n || MAX_TEXT) : ''; }
@@ -1623,7 +1813,7 @@
     var out = [];
     for (var i = 0; i < list.length && out.length < MAX_ITEMS; i++) {
       var it = list[i];
-      if (!it || typeof it !== 'object' || !TYPES[it.type]) continue;
+      if (!it || typeof it !== 'object' || !okType(it.type)) continue;
       var src = safeUrl(it.src);
       if (it.type !== 'text' && !src && !safeUrl(it.url)) continue;
       out.push({
@@ -1641,7 +1831,7 @@
     return out;
   }
   function readCache() {
-    try { var c = JSON.parse(localStorage.getItem(KEY)); return c && Array.isArray(c.items) ? c : null; } catch (e) { return null; }
+    try { var c = JSON.parse(localStorage.getItem(KEY)); return c && Array.isArray(c.items) ? { items: clean({ items: c.items }), updatedAt: +c.updatedAt || 0 } : null; } catch (e) { return null; }
   }
   function writeCache(items, t) {
     try { localStorage.setItem(KEY, JSON.stringify({ items: items, updatedAt: t })); } catch (e) {}
