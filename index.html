@@ -3200,6 +3200,19 @@ html.single .stage-wrap.cinema.bar-on .vp-fs{opacity:1;pointer-events:auto}
 html.single .toast-stack{top:auto;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column-reverse;align-items:center}
 html.single .player-card .stage-wrap .video-bar{display:none!important}
 
+/* Developer mode panel */
+.dev-panel{display:flex;flex-direction:column;gap:14px}
+.dev-hero{padding:16px;border:1px solid rgba(var(--primary),.28);border-radius:18px;background:linear-gradient(135deg,rgba(var(--primary),.16),rgba(var(--secondary),.08))}
+.dev-hero b{font-size:1.12rem}.dev-hero p{margin-top:4px;color:var(--muted);font-size:.84rem}
+.dev-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dev-stats>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:14px;background:var(--glass)}
+.dev-stats span{color:var(--muted);font-size:.78rem}.dev-stats b{font-size:.8rem}
+.dev-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.dev-help{border:1px solid var(--border);border-radius:16px;padding:12px 14px;background:rgba(0,0,0,.14);font-size:.84rem;line-height:1.8}
+.dev-help summary{cursor:pointer;font-weight:800}.dev-help ol{padding-inline-start:22px;margin:10px 0}.dev-help code{direction:ltr;unicode-bidi:embed;color:rgb(var(--primary))}
+.dev-note{color:var(--muted);font-size:.78rem;margin:0}
+@media(max-width:480px){.dev-stats{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>

@@ -2183,8 +2183,12 @@ var AuraMotion = (function () {
   function feedItems() {
     try {
       var c = JSON.parse(localStorage.getItem(FEED_KEY));
-      return (c && Array.isArray(c.items) ? c.items : []).filter(function (x) { return x && x.type === 'video' && x.thumb; }).slice(0, 12);
+      return (c && Array.isArray(c.items) ? c.items : []).filter(function (x) { return x && x.type === 'video' && (x.src || x.url); }).slice(0, 12);
     } catch (e) { return []; }
+  }
+  function feedCover(x) {
+    var src = x && x.thumb ? (window.safeImgSrc ? safeImgSrc(x.thumb) : x.thumb) : '';
+    return src ? '<img src="' + esc(src) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"/>' : '<span class="hm-ph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>';
   }
   function byKeys(keys) {
     var m = {}; playlist.forEach(function (it) { m[AuraData.key(it)] = it; });
@@ -2207,7 +2211,7 @@ var AuraMotion = (function () {
     var fd = feedItems();
     if (fd.length) {
       out += '<section class="hm-sec"><h3>جديد من المطوّر</h3><div class="hm-rail">' + fd.map(function (x) {
-        return '<button type="button" class="hm-card hm-feed" data-feed="1" aria-label="' + esc('فتح ' + (x.title || 'فيديو')) + '"><span class="hm-art"><img src="' + esc(x.thumb) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"/></span><b>' + esc(x.title || 'فيديو') + '</b><small>فيديو</small></button>';
+        return '<button type="button" class="hm-card hm-feed" data-feed="1" aria-label="' + esc('فتح ' + (x.title || 'فيديو')) + '"><span class="hm-art">' + feedCover(x) + '</span><b>' + esc(x.title || 'فيديو') + '</b><small>فيديو</small></button>';
       }).join('') + '</div></section>';
     }
     if (!playlist.length) {
@@ -2273,6 +2277,23 @@ var AuraMotion = (function () {
     });
   }
   window.openHome = open;
+})();
+
+;
+/* Broken remote thumbnails should never leave a black/empty media box. */
+(function () {
+  'use strict';
+  document.addEventListener('error', function (e) {
+    var img = e.target;
+    if (!img || img.tagName !== 'IMG' || !img.closest('.hm-art,.au-dc-media,.plist-thumb,.lib-thumb')) return;
+    var holder = img.parentNode;
+    if (!holder || holder.querySelector('.hm-ph,.au-dc-ph')) return;
+    var ph = document.createElement('span');
+    ph.className = holder.closest('.au-dc-media') ? 'au-dc-ph' : 'hm-ph';
+    ph.setAttribute('aria-hidden', 'true');
+    ph.innerHTML = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+    img.replaceWith(ph);
+  }, true);
 })();
 
 ;
@@ -2487,14 +2508,40 @@ var AuraMotion = (function () {
     });
   }
   window.pickFiles = function () { var f = document.getElementById('fileInput'); if (f) f.click(); };
-  /* developer mode: the owner code first, then the add/publish sheet opens by itself */
+  /* Developer mode is a public diagnostics/help screen. Actual local upload
+     still asks for the owner code when the user taps the upload action. */
   window.openDevMode = function () {
-    if (typeof window.openUploadSheet !== 'function') return;
-    window.openUploadSheet();
-    var n = 0, t = setInterval(function () {
-      if (++n > 240) { clearInterval(t); return; }
-      if (window.ownerMode) { clearInterval(t); var m = document.querySelector('.modal-bg.show'); if (!m) window.openUploadSheet(); }
-    }, 500);
+    var feedCache = false, swReady = false;
+    try { feedCache = !!localStorage.getItem('aura_feed_cache_v1'); } catch (e) {}
+    try { swReady = !!(navigator.serviceWorker && navigator.serviceWorker.controller); } catch (e) {}
+    var version = window.AURA_VERSION || '—';
+    AuraSheet.open({
+      title: 'وضع المطوّر',
+      wide: true,
+      html: '<section class="dev-panel" dir="rtl">' +
+        '<div class="dev-hero"><b>لوحة Aura</b><p>تشخيص سريع، تحديث المحتوى، وطريقة نشر فيديوهات المطوّر.</p></div>' +
+        '<div class="dev-stats" role="list" aria-label="حالة التطبيق">' +
+        '<div><span>الإصدار</span><b dir="ltr">' + escapeHtml(version) + '</b></div>' +
+        '<div><span>الاتصال</span><b>' + (navigator.onLine ? 'متصل' : 'بدون نت') + '</b></div>' +
+        '<div><span>كاش الفيديوهات</span><b>' + (feedCache ? 'متاح' : 'غير موجود') + '</b></div>' +
+        '<div><span>التطبيق المثبّت</span><b>' + (swReady ? 'جاهز' : 'غير مفعل بعد') + '</b></div></div>' +
+        '<div class="dev-actions"><button type="button" class="au-about-btn" data-dev="upload">رفع ملف على هذا الجهاز</button>' +
+        '<button type="button" class="sg-link" data-dev="refresh">تحديث فيديوهات المطوّر</button></div>' +
+        '<details class="dev-help" open><summary>أرفع فيديوهات المطوّر إزاي؟</summary>' +
+        '<ol><li>ضع ملف الفيديو داخل مجلد <code>media/</code> في مستودع Aura.</li>' +
+        '<li>خذ صورة JPG من الفيديو وضعها أيضاً داخل <code>media/</code>.</li>' +
+        '<li>أضف عنصراً في <code>feed.json</code> يحتوي <code>type: "video"</code> وحقلي <code>src</code> و<code>thumb</code>.</li>' +
+        '<li>اعمل commit وpush إلى <code>main</code> وانتظر GitHub Pages حتى ينشر التغيير.</li></ol>' +
+        '<p class="dev-note">زر الرفع هنا يضيف الفيديو لجهازك فقط. النشر العام يحتاج رفع الملف للمستودع، لأن المتصفح لا يملك صلاحية الكتابة إلى GitHub.</p></details></section>',
+      onMount: function (api) {
+        api.body.addEventListener('click', function (e) {
+          var b = e.target.closest('[data-dev]'); if (!b) return;
+          var act = b.getAttribute('data-dev');
+          if (act === 'upload') { api.close(); setTimeout(function () { if (window.openUploadSheet) window.openUploadSheet(); }, 180); }
+          if (act === 'refresh') { if (window.AuraFeed) window.AuraFeed.refresh(); try { if (window.toast) window.toast('بنحدّث فيديوهات المطوّر'); } catch (x) {} }
+        });
+      }
+    });
   };
   window.openMenu = openMenu;
   var slot = card.querySelector('.au-np-top-actions') || card.querySelector('.au-np-top');

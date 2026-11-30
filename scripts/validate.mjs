@@ -30,5 +30,16 @@ const manifest = JSON.parse(await readFile('manifest.webmanifest', 'utf8'));
 for (const icon of manifest.icons || []) {
   try { await access(icon.src); } catch { fail(`Manifest icon is missing: ${icon.src}`); }
 }
+
+const feed = JSON.parse(await readFile('feed.json', 'utf8'));
+for (const item of feed.items || []) {
+  for (const field of ['src', 'thumb']) {
+    const value = item?.[field];
+    if (!value || /^(https?:|blob:|data:)/i.test(value)) continue;
+    try { await access(value.split('?')[0].split('#')[0]); }
+    catch { fail(`Feed item ${item.id || '(unnamed)'} has a missing ${field}: ${value}`); }
+  }
+}
+console.log(`✓ feed media ${(feed.items || []).length} item(s)`);
 console.log('Validation complete.');
 if (process.exitCode) process.exit(1);
