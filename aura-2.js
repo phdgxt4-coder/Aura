@@ -1030,7 +1030,7 @@ var AuraMotion = (function () {
 (function () {
   'use strict';
 
-  var VERSION = window.AURA_VERSION || '3.1.0';
+  var VERSION = window.AURA_VERSION || '3.2.0';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
@@ -2516,15 +2516,81 @@ var AuraMotion = (function () {
   }
   if (vid) { vid.addEventListener('loadedmetadata', shape); vid.addEventListener('resize', shape); }
 
-  /* video: the bar stays out of the picture until you tap it */
-  var stage = document.getElementById('stageWrap'), hideT = 0;
-  if (stage) {
-    stage.addEventListener('click', function (e) {
-      if (!single() || !stage.classList.contains('cinema')) return;
-      if (e.target.closest('.video-bar')) { clearTimeout(hideT); hideT = setTimeout(function () { stage.classList.remove('bar-on'); }, 3500); return; }
-      stage.classList.toggle('bar-on');
-      clearTimeout(hideT);
-      if (stage.classList.contains('bar-on')) hideT = setTimeout(function () { stage.classList.remove('bar-on'); }, 3500);
-    });
+})();
+
+;
+/* Aura - video overlay for the phone: double-tap to skip, a seek line on the
+   picture, a centre play button, and controls that hide on their own.
+   Free and on the device: it only drives the page's own <video>. */
+(function () {
+  'use strict';
+  var stage = document.getElementById('stageWrap'), vid = document.getElementById('videoEl');
+  if (!stage || !vid) return;
+  var mq = window.matchMedia ? matchMedia('(max-width: 700px)') : { matches: false };
+  var SKIP = 10, hideT = 0, tapT = 0, lastTap = 0, lastX = 0, seeking = false;
+
+  function mk(tag, cls, html) { var e = document.createElement(tag); e.className = cls; if (html) e.innerHTML = html; return e; }
+  var seek = mk('div', 'vp-seek', '<span class="vp-fill"></span><span class="vp-thumb"></span>');
+  var big = mk('button', 'vp-big', '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="vp-ic-play" d="M8 5v14l11-7z"/><path class="vp-ic-pause" d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg>');
+  big.type = 'button'; big.setAttribute('aria-label', 'تشغيل أو إيقاف');
+  var tl = mk('div', 'vp-time', '<b class="vp-cur">0:00</b><i>/</i><span class="vp-dur">0:00</span>');
+  var rip = mk('div', 'vp-rip', '');
+  stage.appendChild(seek); stage.appendChild(big); stage.appendChild(tl); stage.appendChild(rip);
+
+  function fmt(s) { s = Math.max(0, Math.floor(s || 0)); var m = Math.floor(s / 60), x = s % 60; return m + ':' + (x < 10 ? '0' : '') + x; }
+  function on() { return mq.matches && stage.classList.contains('cinema'); }
+  function show() {
+    stage.classList.add('bar-on'); clearTimeout(hideT);
+    if (!vid.paused) hideT = setTimeout(function () { if (!seeking) stage.classList.remove('bar-on'); }, 3000);
   }
+  function hide() { clearTimeout(hideT); stage.classList.remove('bar-on'); }
+  function paint() {
+    var d = vid.duration || 0, p = d ? Math.min(1, vid.currentTime / d) : 0;
+    seek.style.setProperty('--p', (p * 100).toFixed(2) + '%');
+    tl.querySelector('.vp-cur').textContent = fmt(vid.currentTime);
+    tl.querySelector('.vp-dur').textContent = fmt(d);
+    stage.classList.toggle('vp-paused', vid.paused);
+  }
+  ['timeupdate', 'loadedmetadata', 'play', 'pause', 'seeked'].forEach(function (t) { vid.addEventListener(t, paint); });
+  vid.addEventListener('pause', function () { if (on()) show(); });
+  vid.addEventListener('play', function () { if (on()) show(); });
+
+  function toggle() { if (vid.paused) { var r = vid.play(); if (r && r.catch) r.catch(function () {}); } else vid.pause(); }
+  function skip(dir, x) {
+    var d = vid.duration || 0;
+    try { vid.currentTime = Math.max(0, Math.min(d || 1e9, vid.currentTime + dir * SKIP)); } catch (e) {}
+    rip.textContent = (dir > 0 ? '+' : '-') + SKIP + ' ث';
+    rip.className = 'vp-rip go ' + (dir > 0 ? 'r' : 'l');
+    void rip.offsetWidth; rip.classList.add('go');
+    clearTimeout(rip._t); rip._t = setTimeout(function () { rip.className = 'vp-rip'; }, 600);
+    paint();
+  }
+
+  /* taps on the picture: one tap shows or hides the controls, two taps skip */
+  stage.addEventListener('click', function (e) {
+    if (!on()) return;
+    if (e.target.closest('.video-bar') || e.target.closest('.vp-seek') || e.target.closest('.vp-big')) { if (e.target.closest('.video-bar')) show(); return; }
+    var now = Date.now(), r = stage.getBoundingClientRect(), x = e.clientX - r.left;
+    if (now - lastTap < 320 && Math.abs(x - lastX) < 90) {
+      clearTimeout(tapT); lastTap = 0;
+      skip(x > r.width / 2 ? 1 : -1); show(); return;
+    }
+    lastTap = now; lastX = x;
+    clearTimeout(tapT);
+    tapT = setTimeout(function () { if (stage.classList.contains('bar-on')) hide(); else show(); }, 300);
+  }, true);
+  big.addEventListener('click', function (e) { e.stopPropagation(); toggle(); show(); });
+
+  /* seek line: drag or tap */
+  function at(e) {
+    var r = seek.getBoundingClientRect(), p = Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1)));
+    if (vid.duration) { try { vid.currentTime = p * vid.duration; } catch (x) {} }
+    paint();
+  }
+  seek.addEventListener('pointerdown', function (e) { e.stopPropagation(); seeking = true; stage.classList.add('bar-on'); clearTimeout(hideT); try { seek.setPointerCapture(e.pointerId); } catch (x) {} at(e); });
+  seek.addEventListener('pointermove', function (e) { if (seeking) at(e); });
+  function end() { if (!seeking) return; seeking = false; show(); }
+  seek.addEventListener('pointerup', end); seek.addEventListener('pointercancel', end);
+  seek.addEventListener('click', function (e) { e.stopPropagation(); });
+  paint();
 })();
