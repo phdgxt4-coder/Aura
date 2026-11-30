@@ -3118,6 +3118,27 @@ html.light .hm-chips .chip.on,html.light .hm-hist .chip:active{background:linear
 html.light .pf-card,html.light .hm-prof{background:rgba(0,0,0,.05);border-color:rgba(0,0,0,.1)}
 .pf-card:last-child:nth-child(odd){grid-column:1/-1}
 
+/* v3.0 single screen on phones */
+html.single .tabbar,html.single #miniPlayer{display:none!important}
+html.single .player-card.fs .np-close{display:none}
+.sg-menu-btn{position:static}
+.sg-menu{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px 0 10px}
+.sg-it{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 8px;border-radius:18px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.06);color:inherit;font:inherit;font-size:.85rem;font-weight:700}
+.sg-it svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sg-it:active{transform:scale(.97)}
+html.light .sg-it{background:rgba(0,0,0,.05);border-color:rgba(0,0,0,.1)}
+.sg-empty{position:absolute;left:16px;right:16px;top:38%;z-index:3;text-align:center;padding:22px 16px;border-radius:22px;background:rgba(10,12,22,.82);border:1px solid rgba(255,255,255,.12);display:grid;gap:10px;justify-items:center}
+.sg-empty[hidden]{display:none}
+.sg-empty b{font-size:1.05rem}.sg-empty p{margin:0;font-size:.82rem;opacity:.75;line-height:1.7}
+.sg-link{background:none;border:0;color:inherit;opacity:.75;font:inherit;font-size:.82rem;text-decoration:underline}
+/* video in the full screen: big picture, bar only on tap */
+html.single .player-card.fs .stage-wrap.cinema{width:100%;height:min(46vh,calc(100vw*1.2));border-radius:18px;background:#000}
+html.single .player-card.fs .stage-wrap.cinema video{object-fit:contain}
+html.single .player-card.fs .stage-wrap.cinema .video-bar{opacity:0;pointer-events:none;transition:opacity .2s}
+html.single .player-card.fs .stage-wrap.cinema.bar-on .video-bar{opacity:1;pointer-events:auto}
+.player-card.fs > .sg-empty{position:absolute;z-index:3}
+html.single .player-card.fs > .sg-empty.sg-empty{position:absolute;z-index:3;top:34%}
+
 </style>
 </head>
 <body>
