@@ -1030,7 +1030,7 @@ var AuraMotion = (function () {
 (function () {
   'use strict';
 
-  var VERSION = window.AURA_VERSION || '3.0.0';
+  var VERSION = window.AURA_VERSION || '3.1.0';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
@@ -2507,6 +2507,14 @@ var AuraMotion = (function () {
   });
   card.appendChild(empty);
   setInterval(function () { if (single()) empty.hidden = !!(window.playlist && playlist.length); }, 1200);
+
+  /* video: the box takes the video's shape */
+  var vid = document.getElementById('videoEl') || (document.getElementById('stageWrap') && document.getElementById('stageWrap').querySelector('video'));
+  function shape() {
+    var st = document.getElementById('stageWrap'); if (!st || !vid) return;
+    if (vid.videoWidth && vid.videoHeight) st.style.setProperty('--ar', (vid.videoWidth / vid.videoHeight).toFixed(4));
+  }
+  if (vid) { vid.addEventListener('loadedmetadata', shape); vid.addEventListener('resize', shape); }
 
   /* video: the bar stays out of the picture until you tap it */
   var stage = document.getElementById('stageWrap'), hideT = 0;
