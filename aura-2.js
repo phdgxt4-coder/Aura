@@ -1030,7 +1030,7 @@ var AuraMotion = (function () {
 (function () {
   'use strict';
 
-  var VERSION = window.AURA_VERSION || '2.8.2';
+  var VERSION = window.AURA_VERSION || '2.9.0';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
@@ -2431,4 +2431,32 @@ var AuraMotion = (function () {
   }
   setInterval(function () { if (!document.hidden) kick(); }, 4000);
   setTimeout(kick, 1500);
+})();
+
+;
+/* Aura - on a phone the full-screen player is the main player.
+   Starting a track by hand opens it; the chevron at the top goes back to the
+   Home / library page. Restoring the last track on launch does not open it. */
+(function () {
+  'use strict';
+  var mq = window.matchMedia ? matchMedia('(max-width: 700px)') : { matches: false };
+  var lastGesture = 0;
+  function g() { lastGesture = Date.now(); }
+  ['pointerdown', 'keydown', 'change', 'drop'].forEach(function (t) { document.addEventListener(t, g, true); });
+  if (typeof window.playIndex === 'function') {
+    var _p = window.playIndex;
+    window.playIndex = function (i) {
+      var r = _p.apply(this, arguments);
+      try {
+        if (mq.matches && Date.now() - lastGesture < 2500 && window.openNowPlaying && !document.querySelector('#playerCard.fs')) {
+          var it = window.playlist && playlist[i];
+          if (it && !it.isVideo) setTimeout(function () { if (!document.querySelector('#playerCard.fs')) openNowPlaying(); }, 120);
+        }
+      } catch (e) {}
+      return r;
+    };
+  }
+  var st = document.createElement('style');
+  st.textContent = '#playerCard.fs:not([style*="--primary"]){--primary:240,125,70;--secondary:228,85,95}';
+  document.head.appendChild(st);
 })();
