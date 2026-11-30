@@ -1030,7 +1030,7 @@ var AuraMotion = (function () {
 (function () {
   'use strict';
 
-  var VERSION = window.AURA_VERSION || '2.8.0';
+  var VERSION = window.AURA_VERSION || '2.8.2';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
@@ -2374,4 +2374,61 @@ var AuraMotion = (function () {
   document.addEventListener('click', function (e) {
     if (e.target.closest && e.target.closest('[data-profile]')) { e.preventDefault(); if (window.AuraSheet && AuraSheet.close) AuraSheet.close(); setTimeout(open, 60); }
   });
+})();
+
+;
+/* Aura - video posters. Videos picked from the phone get a thumbnail made from
+   one of their own frames, on the device. Runs one video at a time, in idle time. */
+(function () {
+  'use strict';
+  var busy = false;
+  function make(it) {
+    return new Promise(function (res) {
+      var v = document.createElement('video'), done = false;
+      v.muted = true; v.preload = 'metadata'; v.playsInline = true; v.setAttribute('playsinline', '');
+      function fin(ok) {
+        if (done) return; done = true;
+        try { v.removeAttribute('src'); v.load(); } catch (e) {}
+        res(ok);
+      }
+      var to = setTimeout(function () { fin(false); }, 8000);
+      v.onerror = function () { clearTimeout(to); fin(false); };
+      v.onloadedmetadata = function () {
+        try { v.currentTime = Math.min(1, (v.duration || 2) / 3); } catch (e) { clearTimeout(to); fin(false); }
+      };
+      v.onseeked = function () {
+        try {
+          var w = 320, h = Math.max(1, Math.round(w * (v.videoHeight || 9) / (v.videoWidth || 16)));
+          if (h > 480) { h = 480; w = Math.round(h * (v.videoWidth || 16) / (v.videoHeight || 9)); }
+          var c = document.createElement('canvas'); c.width = w; c.height = h;
+          c.getContext('2d').drawImage(v, 0, 0, w, h);
+          c.toBlob(function (b) {
+            clearTimeout(to);
+            if (b) { it.thumb = URL.createObjectURL(b); it.poster = it.thumb; }
+            fin(!!b);
+          }, 'image/jpeg', 0.72);
+        } catch (e) { clearTimeout(to); fin(false); }
+      };
+      v.src = it.url;
+    });
+  }
+  function scan() {
+    if (busy || !window.playlist) return;
+    var it = playlist.filter(function (x) { return x && x.isVideo && !x.thumb && !x.cover && !x._pt && x.url; })[0];
+    if (!it) return;
+    busy = true; it._pt = 1;
+    make(it).then(function (ok) {
+      busy = false;
+      if (ok) { try { renderPlaylist(); } catch (e) {} }
+      setTimeout(scan, 200);
+    });
+  }
+  var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 400); };
+  function kick() { idle(scan); }
+  if (typeof window.addFiles === 'function') {
+    var _a = window.addFiles;
+    window.addFiles = function () { var r = _a.apply(this, arguments); setTimeout(kick, 600); return r; };
+  }
+  setInterval(function () { if (!document.hidden) kick(); }, 4000);
+  setTimeout(kick, 1500);
 })();
