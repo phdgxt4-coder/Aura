@@ -1030,7 +1030,7 @@ var AuraMotion = (function () {
 (function () {
   'use strict';
 
-  var VERSION = window.AURA_VERSION || '2.6.0';
+  var VERSION = window.AURA_VERSION || '2.7.0';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
@@ -1998,14 +1998,22 @@ var AuraMotion = (function () {
       var h = new Uint8Array(hb);
       if (h[0] === 0x49 && h[1] === 0x44 && h[2] === 0x33) {
         var ver = h[3], size = (h[6] << 21) | (h[7] << 14) | (h[8] << 7) | h[9];
-        return file.slice(10, 10 + Math.min(size, 600000)).arrayBuffer().then(function (ab) {
+        return file.slice(10, 10 + Math.min(size, 3000000)).arrayBuffer().then(function (ab) {
           var b = new Uint8Array(ab), o = 0, out = {};
           while (o + 10 < b.length) {
             var id = String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
             if (!/^[A-Z0-9]{4}$/.test(id)) break;
             var n = ver === 4 ? ((b[o + 4] << 21) | (b[o + 5] << 14) | (b[o + 6] << 7) | b[o + 7]) : ((b[o + 4] * 16777216) + (b[o + 5] << 16) + (b[o + 6] << 8) + b[o + 7]);
             if (n <= 0 || o + 10 + n > b.length) break;
-            if (id === 'TIT2' || id === 'TPE1') out[id === 'TIT2' ? 'title' : 'artist'] = decText(b.subarray(o + 11, o + 10 + n), b[o + 10]).trim();
+            if (id === 'TIT2' || id === 'TPE1' || id === 'TALB') out[id === 'TIT2' ? 'title' : id === 'TPE1' ? 'artist' : 'album'] = decText(b.subarray(o + 11, o + 10 + n), b[o + 10]).trim();
+            else if (id === 'APIC' && !out.pic && n < 4000000) {
+              var enc = b[o + 10], q = o + 11, mime = '';
+              while (q < o + 10 + n && b[q] !== 0) mime += String.fromCharCode(b[q++]);
+              q += 2;                                           /* null + picture type */
+              if (enc === 1 || enc === 2) { while (q + 1 < o + 10 + n && !(b[q] === 0 && b[q + 1] === 0)) q += 2; q += 2; }
+              else { while (q < o + 10 + n && b[q] !== 0) q++; q += 1; }
+              if (q < o + 10 + n && /^image\/(jpeg|jpg|png|webp)$/i.test(mime)) out.pic = { mime: mime.toLowerCase().replace('jpg', 'jpeg'), data: b.slice(q, o + 10 + n) };
+            }
             o += 10 + n;
           }
           return out;
@@ -2097,6 +2105,43 @@ var AuraMotion = (function () {
     });
   }
   addFinderButtons();
+
+  /* ---------- 5. tags and cover art from the files, on the device ---------- */
+  function applyNow(it) {
+    if (playlist[currentIndex] !== it) return;
+    try {
+      if (it.cover) {
+        var ci = document.getElementById('coverImg'); if (ci) ci.src = it.cover;
+        var bi = card.querySelector('.au-np-bg-img'); if (bi) bi.setAttribute('src', it.cover);
+        var bg = card.querySelector('.au-np-bg'); if (bg) bg.classList.add('has'); card.classList.add('has-cover');
+      }
+      var sub = it.artist || 'صوت';
+      var tm = document.getElementById('trackMeta'); if (tm) tm.textContent = sub;
+      var ms = document.getElementById('miniSub'); if (ms) ms.textContent = sub;
+      if (it.name) { var tt = document.getElementById('trackTitle'); if (tt) tt.textContent = it.name; var mt = document.getElementById('miniTitle'); if (mt) mt.textContent = it.name; }
+    } catch (e) {}
+  }
+  function enrich(it) {
+    if (!it || it.isVideo || it._tags || !it.file) return Promise.resolve();
+    it._tags = 1;
+    return readTags(it.file).then(function (tg) {
+      if (tg.artist && !it.artist) it.artist = tg.artist;
+      if (tg.album && !it.album) it.album = tg.album;
+      if (tg.title && /^[\d\s\-.]+$/.test(it.name || '')) it.name = tg.title;
+      if (tg.pic && !it.cover) { try { it.cover = URL.createObjectURL(new Blob([tg.pic.data], { type: tg.pic.mime })); } catch (e) {} }
+      applyNow(it);
+    });
+  }
+  var queue = Promise.resolve();
+  function enrichAll() {
+    playlist.forEach(function (it) { if (it && !it.isVideo && !it._tags && it.file) queue = queue.then(function () { return enrich(it); }).then(function () { try { renderPlaylist(); } catch (e) {} }); });
+  }
+  if (typeof window.addFiles === 'function') {
+    var _add = window.addFiles;
+    window.addFiles = function (f) { var r = _add.apply(this, arguments); setTimeout(enrichAll, 300); return r; };
+  }
+  document.addEventListener('play', function () { var it = playlist[currentIndex]; if (it && !it.isVideo && !it._tags) enrich(it); }, true);
+  setTimeout(enrichAll, 1500);
 })();
 
 ;
@@ -2228,4 +2273,64 @@ var AuraMotion = (function () {
     });
   }
   window.openHome = open;
+})();
+
+;
+/* Aura - Now Playing colours from the cover, and swipe gestures on the mini player.
+   All on the device: a 24x24 canvas sample, no network. */
+(function () {
+  'use strict';
+  var card = document.getElementById('playerCard') || document.querySelector('.player-card');
+  var img = card && card.querySelector('.au-np-bg-img');
+  if (!card || !img) return;
+
+  function clear() { card.style.removeProperty('--primary'); card.style.removeProperty('--secondary'); }
+  function hsl2rgb(h, s, l) {
+    var a = s * Math.min(l, 1 - l);
+    function f(n) { var k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }
+    return [f(0), f(8), f(4)];
+  }
+  function extract() {
+    try {
+      if (!img.complete || !img.naturalWidth) return clear();
+      var c = document.createElement('canvas'); c.width = c.height = 24;
+      var x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(img, 0, 0, 24, 24);
+      var d = x.getImageData(0, 0, 24, 24).data, r = 0, g = 0, b = 0, w = 0;
+      for (var i = 0; i < d.length; i += 4) {
+        var mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+        var sat = mx ? (mx - mn) / mx : 0, wt = sat * sat * (0.3 + mx / 255);
+        r += d[i] * wt; g += d[i + 1] * wt; b += d[i + 2] * wt; w += wt;
+      }
+      if (w < 0.5) return clear();                    /* grey cover: keep the brand colours */
+      r /= w; g /= w; b /= w;
+      var mx2 = Math.max(r, g, b) / 255, mn2 = Math.min(r, g, b) / 255, l = (mx2 + mn2) / 2, dd = mx2 - mn2, h = 0;
+      if (dd) { h = mx2 === r / 255 ? ((g - b) / 255 / dd) % 6 : mx2 === g / 255 ? (b - r) / 255 / dd + 2 : (r - g) / 255 / dd + 4; h = (h * 60 + 360) % 360; }
+      var p = hsl2rgb(h, 0.72, 0.62), s2 = hsl2rgb((h + 40) % 360, 0.66, 0.5);   /* readable on dark and light */
+      card.style.setProperty('--primary', p.join(','));
+      card.style.setProperty('--secondary', s2.join(','));
+    } catch (e) { clear(); }                          /* cross-origin cover: no colours, no error */
+  }
+  img.addEventListener('load', extract);
+  new MutationObserver(function () { if (!img.getAttribute('src')) clear(); }).observe(img, { attributes: true, attributeFilter: ['src'] });
+  if (img.getAttribute('src')) extract();
+
+  /* ---- mini player: swipe up opens Now Playing, swipe sideways changes track ---- */
+  var mini = document.getElementById('miniPlayer');
+  if (!mini) return;
+  var sx = 0, sy = 0, on = false, moved = false;
+  mini.addEventListener('touchstart', function (e) {
+    if (e.touches.length !== 1) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; on = true; moved = false;
+  }, { passive: true });
+  mini.addEventListener('touchend', function (e) {
+    if (!on) return; on = false;
+    var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    if (dy < -36 && Math.abs(dy) > Math.abs(dx)) { moved = true; if (window.openNowPlaying) openNowPlaying(); }
+    else if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      moved = true;
+      var b = document.getElementById(dx < 0 ? 'miniNext' : 'miniPrev'); moved = false; if (b) b.click();
+    }
+  }, { passive: true });
+  mini.addEventListener('click', function (e) { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
 })();
