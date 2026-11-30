@@ -1,5 +1,5 @@
 /* single app version: About and Settings read it; sw.js VERSION is aura-<this> */
-window.AURA_VERSION = '2.5.3';
+window.AURA_VERSION = '2.6.0';
 /* Aura - performance core
    Picks the quality tier for this device and watches real frame cost so the
    optional decoration can switch itself off on a slow phone. No UI in here.
@@ -2566,6 +2566,7 @@ var AuraTheme = (function () {
   bar.className = 'tabbar';
   bar.setAttribute('aria-label', 'التنقل');
   bar.innerHTML = [
+    ['home', 'الرئيسية', '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>'],
     ['songs', 'أغاني', '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'],
     ['videos', 'فيديوهات', '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/>'],
     ['library', 'مكتبتي', '<path d="M4 5v14M9 5v14M14 5l5 14"/>'],
@@ -2586,6 +2587,7 @@ var AuraTheme = (function () {
     var id = b.getAttribute('data-tab');
     setActive(id);
     try { if (navigator.vibrate) navigator.vibrate(8); } catch (x) {}
+    if (id === 'home') { window.openHome(); return; }
     if (id === 'songs') { AuraSheet.close(); setMode('audio'); window.scrollTo(0, 0); var s = document.querySelector('.app-shell'); if (s) s.scrollTo({ top: 0, behavior: 'smooth' }); }
     if (id === 'videos') { AuraSheet.close(); setMode('video'); var s2 = document.querySelector('.app-shell'); if (s2) s2.scrollTo({ top: 0, behavior: 'smooth' }); }
     if (id === 'library') { window.openLibrary(); }
