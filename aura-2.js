@@ -1030,7 +1030,7 @@ var AuraMotion = (function () {
 (function () {
   'use strict';
 
-  var VERSION = window.AURA_VERSION || '2.9.0';
+  var VERSION = window.AURA_VERSION || '3.0.0';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
@@ -2263,7 +2263,7 @@ var AuraMotion = (function () {
           var h = e.target.closest('[data-h]');
           if (h) { input.value = h.getAttribute('data-h'); q = input.value.toLowerCase(); paint(); return; }
           if (e.target.closest('[data-clear]')) { AuraData.setSetting(HIST, []); paintHist(); return; }
-          if (e.target.closest('[data-add]')) { api.close(); if (window.openUploadSheet) openUploadSheet(); return; }
+          if (e.target.closest('[data-add]')) { api.close(); var fi = document.getElementById('fileInput'); if (fi) fi.click(); return; }
           if (e.target.closest('[data-feed]')) { api.close(); if (window.openDiscover) openDiscover(); return; }
           var r = e.target.closest('[data-i]');
           if (r) { var i = +r.getAttribute('data-i'); if (i >= 0 && playlist[i]) { remember(); api.close(); playIndex(i); } }
@@ -2434,29 +2434,89 @@ var AuraMotion = (function () {
 })();
 
 ;
-/* Aura - on a phone the full-screen player is the main player.
-   Starting a track by hand opens it; the chevron at the top goes back to the
-   Home / library page. Restoring the last track on launch does not open it. */
+/* Aura - on a phone the full-screen player is the only screen.
+   Everything else (home, library, search, queue, videos, discover, profile,
+   settings) opens as a sheet from the menu button on that screen. */
 (function () {
   'use strict';
   var mq = window.matchMedia ? matchMedia('(max-width: 700px)') : { matches: false };
-  var lastGesture = 0;
-  function g() { lastGesture = Date.now(); }
-  ['pointerdown', 'keydown', 'change', 'drop'].forEach(function (t) { document.addEventListener(t, g, true); });
-  if (typeof window.playIndex === 'function') {
-    var _p = window.playIndex;
-    window.playIndex = function (i) {
-      var r = _p.apply(this, arguments);
-      try {
-        if (mq.matches && Date.now() - lastGesture < 2500 && window.openNowPlaying && !document.querySelector('#playerCard.fs')) {
-          var it = window.playlist && playlist[i];
-          if (it && !it.isVideo) setTimeout(function () { if (!document.querySelector('#playerCard.fs')) openNowPlaying(); }, 120);
-        }
-      } catch (e) {}
-      return r;
-    };
+  var card = document.getElementById('playerCard') || document.querySelector('.player-card');
+  if (!card) return;
+  var root = document.documentElement;
+  function single() { return mq.matches; }
+  function sync() { root.classList.toggle('single', single()); }
+  sync(); if (mq.addEventListener) mq.addEventListener('change', sync);
+
+  function isFs() { return card.classList.contains('fs'); }
+  function ensureOpen() {
+    if (!single() || !window.openNowPlaying || isFs()) return;
+    window.openNowPlaying();
   }
-  var st = document.createElement('style');
-  st.textContent = '#playerCard.fs:not([style*="--primary"]){--primary:240,125,70;--secondary:228,85,95}';
-  document.head.appendChild(st);
+  /* keep it open: any route that closes it brings it straight back */
+  new MutationObserver(function () { if (single() && !isFs()) setTimeout(ensureOpen, 60); })
+    .observe(card, { attributes: true, attributeFilter: ['class'] });
+  window.addEventListener('load', function () { setTimeout(ensureOpen, 300); });
+  setTimeout(ensureOpen, 800);
+
+  /* menu button, top corner of the player */
+  var MENU = [
+    ['home', 'الرئيسية', 'openHome', '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>'],
+    ['lib', 'مكتبتي وبحث', 'openLibrary', '<path d="M4 5v14M9 5v14M14 5l5 14"/>'],
+    ['add', 'ضيف ملفات', 'pickFiles', '<path d="M12 5v14M5 12h14"/>'],
+    ['disc', 'فيديوهات المطوّر', 'openDiscover', '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/>'],
+    ['prof', 'إحصائياتي', 'openProfile', '<path d="M5 20V10M12 20V4M19 20v-7"/>'],
+    ['set', 'الإعدادات', 'openSettings', '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>'],
+    ['about', 'عن Aura', 'openAbout', '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>']
+  ];
+  function openMenu() {
+    AuraSheet.open({
+      title: 'القايمة', wide: true,
+      html: '<div class="sg-menu">' + MENU.map(function (m) {
+        return '<button type="button" class="sg-it" data-f="' + m[2] + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + m[3] + '</svg><span>' + m[1] + '</span></button>';
+      }).join('') + '</div>',
+      onMount: function (api) {
+        api.body.addEventListener('click', function (e) {
+          var b = e.target.closest('[data-f]'); if (!b) return;
+          var fn = window[b.getAttribute('data-f')];
+          if (b.getAttribute('data-f') === 'pickFiles') { api.close(); fn(); return; }
+          api.close();
+          if (typeof fn === 'function') setTimeout(function () { fn(); }, 140);
+        });
+      }
+    });
+  }
+  window.pickFiles = function () { var f = document.getElementById('fileInput'); if (f) f.click(); };
+  window.openMenu = openMenu;
+  var slot = card.querySelector('.au-np-top-actions') || card.querySelector('.au-np-top');
+  if (slot) {
+    var mb = document.createElement('button');
+    mb.type = 'button'; mb.className = 'au-np-ic sg-menu-btn'; mb.setAttribute('aria-label', 'القايمة');
+    mb.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+    mb.addEventListener('click', openMenu);
+    slot.appendChild(mb);
+  }
+
+  /* empty library: say what to do */
+  var empty = document.createElement('div');
+  empty.className = 'sg-empty'; empty.hidden = true;
+  empty.innerHTML = '<b>مفيش حاجة بتشتغل لسه</b><p>ضيف أغاني أو فيديوهات من موبايلك. كل حاجة بتفضل على جهازك.</p>' +
+    '<button type="button" class="au-about-btn" data-a="add">ضيف ملفات</button><button type="button" class="sg-link" data-a="menu">القايمة</button>';
+  empty.addEventListener('click', function (e) {
+    var a = e.target.closest('[data-a]'); if (!a) return;
+    if (a.getAttribute('data-a') === 'add') window.pickFiles(); else openMenu();
+  });
+  card.appendChild(empty);
+  setInterval(function () { if (single()) empty.hidden = !!(window.playlist && playlist.length); }, 1200);
+
+  /* video: the bar stays out of the picture until you tap it */
+  var stage = document.getElementById('stageWrap'), hideT = 0;
+  if (stage) {
+    stage.addEventListener('click', function (e) {
+      if (!single() || !stage.classList.contains('cinema')) return;
+      if (e.target.closest('.video-bar')) { clearTimeout(hideT); hideT = setTimeout(function () { stage.classList.remove('bar-on'); }, 3500); return; }
+      stage.classList.toggle('bar-on');
+      clearTimeout(hideT);
+      if (stage.classList.contains('bar-on')) hideT = setTimeout(function () { stage.classList.remove('bar-on'); }, 3500);
+    });
+  }
 })();
