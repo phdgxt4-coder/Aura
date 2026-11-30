@@ -1,5 +1,5 @@
 /* single app version: About and Settings read it; sw.js VERSION is aura-<this> */
-window.AURA_VERSION = '2.9.0';
+window.AURA_VERSION = '3.0.0';
 /* Aura - performance core
    Picks the quality tier for this device and watches real frame cost so the
    optional decoration can switch itself off on a slow phone. No UI in here.
