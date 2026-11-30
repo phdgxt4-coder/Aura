@@ -3131,13 +3131,38 @@ html.light .sg-it{background:rgba(0,0,0,.05);border-color:rgba(0,0,0,.1)}
 .sg-empty[hidden]{display:none}
 .sg-empty b{font-size:1.05rem}.sg-empty p{margin:0;font-size:.82rem;opacity:.75;line-height:1.7}
 .sg-link{background:none;border:0;color:inherit;opacity:.75;font:inherit;font-size:.82rem;text-decoration:underline}
-/* video in the full screen: big picture, bar only on tap */
-html.single .player-card.fs .stage-wrap.cinema{width:100%;height:min(46vh,calc(100vw*1.2));border-radius:18px;background:#000}
-html.single .player-card.fs .stage-wrap.cinema video{object-fit:contain}
-html.single .player-card.fs .stage-wrap.cinema .video-bar{opacity:0;pointer-events:none;transition:opacity .2s}
+/* ---- v3.1 phone layout: fits the real viewport (dynamic height, safe areas) ---- */
+html.single .player-card.fs{
+  height:100vh;height:100dvh;overflow:hidden;gap:8px;
+  padding:calc(10px + env(safe-area-inset-top)) 16px calc(10px + env(safe-area-inset-bottom));
+}
+html.single .player-card.fs .au-np-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;row-gap:8px;min-height:0;height:auto;margin:0}
+html.single .player-card.fs .au-np-top .au-np-kicker{order:2}
+html.single .player-card.fs .au-np-top .au-np-top-actions{order:1}
+html.single .player-card.fs .au-np-top .au-seg{order:3;flex:0 0 100%;display:flex;justify-content:center}
+html.single .player-card.fs .au-seg button{flex:1;justify-content:center;min-height:38px}
+html.single .player-card.fs .stage-wrap{position:relative;z-index:0;flex:0 0 auto;margin:0 auto}
+/* songs: the cover takes what is left, never more than 72% of the width */
+html.single .player-card.fs .stage-wrap.music{--cs:clamp(110px,calc(100vh - 500px),72vw);--cs:clamp(110px,calc(100dvh - 500px),72vw);width:var(--cs);height:var(--cs)}
+/* video: the box takes the video's own shape, so there are no black bands */
+html.single .player-card.fs .stage-wrap.cinema{
+  --ar:1.7778;--mh:clamp(150px,calc(100vh - 400px),62vh);--mh:clamp(150px,calc(100dvh - 400px),62dvh);
+  aspect-ratio:var(--ar);width:min(100%,calc(var(--mh) * var(--ar)));height:auto;max-height:var(--mh);
+  background:#000;border-radius:16px;
+}
+html.single .player-card.fs .stage-wrap.cinema video{width:100%;height:100%;object-fit:contain}
+html.single .player-card.fs .stage-wrap.cinema .video-bar{
+  left:0;right:0;bottom:0;border-radius:0 0 16px 16px;padding:10px 8px 8px;
+  background:linear-gradient(180deg,transparent,rgba(0,0,0,.78));justify-content:center;
+  opacity:0;pointer-events:none;transition:opacity .2s;
+}
 html.single .player-card.fs .stage-wrap.cinema.bar-on .video-bar{opacity:1;pointer-events:auto}
-.player-card.fs > .sg-empty{position:absolute;z-index:3}
-html.single .player-card.fs > .sg-empty.sg-empty{position:absolute;z-index:3;top:34%}
+html.single .player-card.fs .track-info{margin:0}
+html.single .player-card.fs .progress-section,html.single .player-card.fs .controls,html.single .player-card.fs .volume-row,html.single .player-card.fs .np-acts,html.single .player-card.fs .au-np-tools{margin-top:0;margin-bottom:0}
+/* short screens (browser bar showing): phones have volume buttons, so the slider goes */
+@media (max-height:760px){html.single .player-card.fs .volume-row{display:none}html.single .player-card.fs .stage-wrap.music{--cs:clamp(110px,calc(100dvh - 458px),72vw)}html.single .player-card.fs .stage-wrap.cinema{--mh:clamp(140px,calc(100dvh - 360px),62dvh)}}
+@media (max-height:640px){html.single .player-card.fs{gap:6px}html.single .player-card.fs .controls .play{transform:scale(.88)}}
+html.single .player-card.fs > *{flex-shrink:0}
 
 </style>
 </head>
