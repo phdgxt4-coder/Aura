@@ -1030,7 +1030,7 @@ var AuraMotion = (function () {
 (function () {
   'use strict';
 
-  var VERSION = window.AURA_VERSION || '3.2.0';
+  var VERSION = window.AURA_VERSION || '3.3.0';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
@@ -1933,7 +1933,7 @@ var AuraMotion = (function () {
     var b = e.target.closest('button');
     if (!b || b.dataset.m === currentMode) return;
     var m = b.dataset.m, i = pick(m);
-    if (i < 0) { say(m === 'video' ? 'مفيش فيديوهات لسه' : 'مفيش أغاني لسه'); return; }
+    if (i < 0) { try { setMode(m); } catch (x) {} paintSeg(); return; }   /* empty tab: switch anyway, the player shows how to add files */
     try { setMode(m); playIndex(i); } catch (x) {}
     paintSeg();
   });
@@ -2465,6 +2465,7 @@ var AuraMotion = (function () {
     ['add', 'ضيف ملفات', 'pickFiles', '<path d="M12 5v14M5 12h14"/>'],
     ['disc', 'فيديوهات المطوّر', 'openDiscover', '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/>'],
     ['prof', 'إحصائياتي', 'openProfile', '<path d="M5 20V10M12 20V4M19 20v-7"/>'],
+    ['dev', 'وضع المطوّر', 'openDevMode', '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>'],
     ['set', 'الإعدادات', 'openSettings', '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>'],
     ['about', 'عن Aura', 'openAbout', '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>']
   ];
@@ -2486,6 +2487,15 @@ var AuraMotion = (function () {
     });
   }
   window.pickFiles = function () { var f = document.getElementById('fileInput'); if (f) f.click(); };
+  /* developer mode: the owner code first, then the add/publish sheet opens by itself */
+  window.openDevMode = function () {
+    if (typeof window.openUploadSheet !== 'function') return;
+    window.openUploadSheet();
+    var n = 0, t = setInterval(function () {
+      if (++n > 240) { clearInterval(t); return; }
+      if (window.ownerMode) { clearInterval(t); var m = document.querySelector('.modal-bg.show'); if (!m) window.openUploadSheet(); }
+    }, 500);
+  };
   window.openMenu = openMenu;
   var slot = card.querySelector('.au-np-top-actions') || card.querySelector('.au-np-top');
   if (slot) {
@@ -2506,7 +2516,17 @@ var AuraMotion = (function () {
     if (a.getAttribute('data-a') === 'add') window.pickFiles(); else openMenu();
   });
   card.appendChild(empty);
-  setInterval(function () { if (single()) empty.hidden = !!(window.playlist && playlist.length); }, 1200);
+  function paintEmpty() {
+    if (!single() || !window.playlist) return;
+    var vm = window.currentMode === 'video';
+    var has = playlist.some(function (x) { return !!x.isVideo === vm; });
+    empty.hidden = has;
+    var b = empty.querySelector('b'), p = empty.querySelector('p');
+    if (playlist.length) { b.textContent = vm ? 'مفيش فيديوهات لسه' : 'مفيش أغاني لسه'; p.textContent = 'ضيف ملفات من موبايلك أو بدّل للتاب التاني.'; }
+    else { b.textContent = 'مفيش حاجة بتشتغل لسه'; p.textContent = 'ضيف أغاني أو فيديوهات من موبايلك. كل حاجة بتفضل على جهازك.'; }
+  }
+  setInterval(paintEmpty, 800);
+  new MutationObserver(paintEmpty).observe(root, { attributes: true, attributeFilter: ['class'] });
 
   /* video: the box takes the video's shape */
   var vid = document.getElementById('videoEl') || (document.getElementById('stageWrap') && document.getElementById('stageWrap').querySelector('video'));
@@ -2583,7 +2603,7 @@ var AuraMotion = (function () {
 
   /* seek line: drag or tap */
   function at(e) {
-    var r = seek.getBoundingClientRect(), p = Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1)));
+    var r = seek.getBoundingClientRect(), p = Math.max(0, Math.min(1, (r.right - e.clientX) / (r.width || 1)));   /* right to left, like the page's own seek bar */
     if (vid.duration) { try { vid.currentTime = p * vid.duration; } catch (x) {} }
     paint();
   }
