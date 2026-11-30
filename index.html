@@ -3184,6 +3184,12 @@ html.single .stage-wrap.cinema .vp-rip.go{animation:vpr .6s ease-out}
 @keyframes vpr{0%{opacity:0;transform:scale(.85)}25%{opacity:1}100%{opacity:0;transform:scale(1.05)}}
 /* the old bar sits above the seek line and only shows with the controls */
 html.single .player-card.fs .stage-wrap.cinema .video-bar{bottom:12px;padding:8px 8px 10px}
+/* v3.3 */
+html.single .player-card.fs{scrollbar-width:none}html.single .player-card.fs::-webkit-scrollbar{display:none}
+html.single .stage-wrap.cinema .vp-seek::before,html.single .stage-wrap.cinema .vp-fill{left:auto;right:0}
+html.single .stage-wrap.cinema .vp-fill{right:0;left:auto}
+html.single .stage-wrap.cinema .vp-thumb{left:auto;right:var(--p,0%);margin-left:0;margin-right:-7px}
+.sg-menu .sg-it:nth-child(odd):last-child{grid-column:1/-1}
 
 </style>
 </head>
