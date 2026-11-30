@@ -1,5 +1,5 @@
 /* single app version: About and Settings read it; sw.js VERSION is aura-<this> */
-window.AURA_VERSION = '2.8.0';
+window.AURA_VERSION = '2.8.2';
 /* Aura - performance core
    Picks the quality tier for this device and watches real frame cost so the
    optional decoration can switch itself off on a slow phone. No UI in here.
@@ -2245,8 +2245,9 @@ var AuraSheet = (function () {
     { id: 'all', label: 'الكل' }
   ];
 
+  var kind = 'all';   /* all | audio | video: the library shows everything by default, in either tab */
   function currentModeItems() {
-    return playlist.filter(function (it) { return currentMode === 'audio' ? !it.isVideo : it.isVideo; });
+    return playlist.filter(function (it) { return kind === 'all' ? true : kind === 'audio' ? !it.isVideo : it.isVideo; });
   }
 
   function items(tab) {
@@ -2281,7 +2282,7 @@ var AuraSheet = (function () {
   }
 
   function open(startTab) {
-    var tab = startTab || 'all';
+    var tab = startTab || 'all'; kind = 'all';
     var q = '';
     AuraSheet.open({
       title: 'مكتبتي',
@@ -2291,6 +2292,7 @@ var AuraSheet = (function () {
         '<div class="chips" role="tablist">' + TABS.map(function (t) {
           return '<button class="chip' + (t.id === tab ? ' on' : '') + '" data-tab="' + t.id + '" role="tab" type="button">' + t.label + '</button>';
         }).join('') + '</div>' +
+        '<div class="chips lib-kind" role="tablist"><button class="chip on" data-kind="all" type="button">الكل</button><button class="chip" data-kind="audio" type="button">أغاني</button><button class="chip" data-kind="video" type="button">فيديوهات</button></div>' +
         '<div class="lib-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
         '<input type="search" placeholder="اسم الأغنية أو الفنان أو الألبوم" aria-label="بحث" dir="auto"/></div>' +
         '</div><ul class="lib-list" role="listbox"></ul><p class="lib-empty" hidden>مفيش حاجة هنا لسه</p>',
@@ -2310,10 +2312,12 @@ var AuraSheet = (function () {
         }
 
         api.body.addEventListener('click', function (e) {
-          var c = e.target.closest('.chip');
+          var kc = e.target.closest('[data-kind]');
+          if (kc) { kind = kc.getAttribute('data-kind'); [].forEach.call(kc.parentNode.children, function (x) { x.classList.toggle('on', x === kc); }); paint(); return; }
+          var c = e.target.closest('.chip[data-tab]');
           if (c) {
             tab = c.getAttribute('data-tab');
-            [].forEach.call(api.body.querySelectorAll('.chip'), function (x) { x.classList.toggle('on', x === c); });
+            [].forEach.call(api.body.querySelectorAll('.chip[data-tab]'), function (x) { x.classList.toggle('on', x === c); });
             paint();
             return;
           }
