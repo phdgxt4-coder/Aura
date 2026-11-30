@@ -1030,7 +1030,7 @@ var AuraMotion = (function () {
 (function () {
   'use strict';
 
-  var VERSION = window.AURA_VERSION || '2.7.0';
+  var VERSION = window.AURA_VERSION || '2.8.0';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
@@ -2223,7 +2223,7 @@ var AuraMotion = (function () {
     AuraSheet.open({
       title: 'الرئيسية', wide: true,
       html: '<div class="hm"><div class="hm-hero"><p>' + greet() + '</p><h2>مساحتك الصوتية تبدأ من هنا</h2>' +
-        (last ? '<button type="button" class="hm-resume" data-i="' + playlist.indexOf(last) + '">كمّل: ' + esc(last.name) + '</button>' : '') + '</div>' +
+        '<button type="button" class="hm-prof" data-profile="1">إحصائياتي</button>' + (last ? '<button type="button" class="hm-resume" data-i="' + playlist.indexOf(last) + '">كمّل: ' + esc(last.name) + '</button>' : '') + '</div>' +
         '<div class="lib-search hm-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
         '<input type="search" placeholder="دوّر في أغانيك وفيديوهاتك" aria-label="بحث" dir="auto" enterkeyhint="search"/></div>' +
         '<div class="hm-hist chips" hidden></div><div class="hm-chips chips" role="tablist" hidden>' +
@@ -2333,4 +2333,45 @@ var AuraMotion = (function () {
     }
   }, { passive: true });
   mini.addEventListener('click', function (e) { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+})();
+
+;
+/* Aura - Profile. Listening stats from the numbers already kept on this device.
+   Nothing is invented, nothing is uploaded. */
+(function () {
+  'use strict';
+  function esc(s) { return window.escapeHtml ? escapeHtml(String(s == null ? '' : s)) : String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function dur(s) {
+    s = Math.round(s || 0);
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    return h ? (h + ' س ' + m + ' د') : (m + ' د');
+  }
+  function open() {
+    var d = AuraData, st = d.stats();
+    var songs = playlist.filter(function (i) { return !i.isVideo; }).length;
+    var vids = playlist.length - songs;
+    var favs = playlist.filter(function (i) { return d.isFav(i); }).length;
+    var max = st.top.length ? Math.max.apply(null, st.top.map(function (t) { return Number(t.count) || 0; })) || 1 : 1;
+    var top = st.top.slice(0, 5).map(function (t, n) {
+      var c = Number(t.count) || 0;
+      return '<li class="pf-top"><span class="pf-n">' + (n + 1) + '</span><span class="pf-name">' + esc(t.name || '') + '</span>' +
+        '<span class="pf-bar"><i style="width:' + Math.max(8, Math.round(c / max * 100)) + '%"></i></span><b>' + c + '</b></li>';
+    }).join('') || '<li class="muted">لسه مفيش تشغيل. أول ما تسمع حاجة هتظهر هنا.</li>';
+    AuraSheet.open({
+      title: 'ملفّي', wide: true,
+      html: '<div class="pf"><div class="pf-hero"><span class="pf-av" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></span>' +
+        '<div><h2>إحصائيات سماعك</h2><p>محسوبة من تشغيلك على موبايلك بس. مفيش حاجة بتتبعت لأي مكان.</p></div></div>' +
+        '<div class="pf-grid">' +
+        '<div class="pf-card"><b>' + dur(st.seconds) + '</b><small>وقت السماع</small></div>' +
+        '<div class="pf-card"><b>' + st.plays + '</b><small>مقاطع اتشغلت</small></div>' +
+        '<div class="pf-card"><b>' + songs + '</b><small>أغاني في مكتبتك</small></div>' +
+        '<div class="pf-card"><b>' + vids + '</b><small>فيديوهات في مكتبتك</small></div>' +
+        '<div class="pf-card"><b>' + favs + '</b><small>في المفضلة</small></div></div>' +
+        '<h3 class="pf-h">الأكثر تشغيلاً</h3><ol class="pf-list">' + top + '</ol></div>'
+    });
+  }
+  window.openProfile = open;
+  document.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('[data-profile]')) { e.preventDefault(); if (window.AuraSheet && AuraSheet.close) AuraSheet.close(); setTimeout(open, 60); }
+  });
 })();
