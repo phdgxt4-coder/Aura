@@ -1030,7 +1030,7 @@ var AuraMotion = (function () {
 (function () {
   'use strict';
 
-  var VERSION = window.AURA_VERSION || '3.3.0';
+  var VERSION = window.AURA_VERSION || '3.4.0';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
@@ -2554,8 +2554,18 @@ var AuraMotion = (function () {
   var big = mk('button', 'vp-big', '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="vp-ic-play" d="M8 5v14l11-7z"/><path class="vp-ic-pause" d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg>');
   big.type = 'button'; big.setAttribute('aria-label', 'تشغيل أو إيقاف');
   var tl = mk('div', 'vp-time', '<b class="vp-cur">0:00</b><i>/</i><span class="vp-dur">0:00</span>');
+  tl.setAttribute('dir', 'ltr');
+  var fsb = mk('button', 'vp-fs', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>');
+  fsb.type = 'button'; fsb.setAttribute('aria-label', 'ملء الشاشة');
+  fsb.addEventListener('click', function (e) {
+    e.stopPropagation();
+    var d = document, f = d.fullscreenElement || d.webkitFullscreenElement;
+    if (f) { (d.exitFullscreen || d.webkitExitFullscreen || function () {}).call(d); return; }
+    var r = stage.requestFullscreen || stage.webkitRequestFullscreen || vid.webkitEnterFullscreen;
+    try { if (r) r.call(r === vid.webkitEnterFullscreen ? vid : stage); else if (window.toast) window.toast('المتصفح مش بيدعم ملء الشاشة'); } catch (x) {}
+  });
   var rip = mk('div', 'vp-rip', '');
-  stage.appendChild(seek); stage.appendChild(big); stage.appendChild(tl); stage.appendChild(rip);
+  stage.appendChild(seek); stage.appendChild(big); stage.appendChild(tl); stage.appendChild(fsb); stage.appendChild(rip);
 
   function fmt(s) { s = Math.max(0, Math.floor(s || 0)); var m = Math.floor(s / 60), x = s % 60; return m + ':' + (x < 10 ? '0' : '') + x; }
   function on() { return mq.matches && stage.classList.contains('cinema'); }
