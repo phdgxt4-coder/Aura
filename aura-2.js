@@ -1030,7 +1030,7 @@ var AuraMotion = (function () {
 (function () {
   'use strict';
 
-  var VERSION = window.AURA_VERSION || '2.5.2';
+  var VERSION = window.AURA_VERSION || '2.5.3';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
@@ -1368,7 +1368,7 @@ var AuraMotion = (function () {
     banner.className = 'au-dc-banner' + (st === 'ready' ? ' calm' : '');
     page.querySelector('.au-dc-refresh').classList.toggle('spin', st === 'loading');
     page.querySelector('.au-dc-refresh').disabled = st === 'loading';
-    page.querySelector('.au-dc-filters').hidden = !items.length;
+    page.querySelector('.au-dc-filters').hidden = true; /* videos only, no type filter */
     body.setAttribute('aria-busy', st === 'loading' ? 'true' : 'false');
 
     if (st === 'loading' && !items.length) body.innerHTML = skeleton();
@@ -1817,7 +1817,7 @@ var AuraMotion = (function () {
     var out = [];
     for (var i = 0; i < list.length && out.length < MAX_ITEMS; i++) {
       var it = list[i];
-      if (!it || typeof it !== 'object' || !okType(it.type)) continue;
+      if (!it || typeof it !== 'object' || it.type !== 'video') continue; /* feed shows published videos only */
       var src = safeUrl(it.src);
       if (it.type !== 'text' && !src && !safeUrl(it.url)) continue;
       out.push({
@@ -1889,6 +1889,16 @@ var AuraMotion = (function () {
   if (!card) return;
   function el(tag, cls, html) { var n = document.createElement(tag); if (cls) n.className = cls; if (html) n.innerHTML = html; return n; }
   function say(t) { try { window.toast(t); } catch (e) {} }
+
+
+  /* ---------- 0. one media element at a time ---------- */
+  document.addEventListener('play', function (e) {
+    var t = e.target;
+    if (!t || (t.tagName !== 'VIDEO' && t.tagName !== 'AUDIO')) return;
+    [].forEach.call(document.querySelectorAll('video,audio'), function (m) {
+      if (m !== t && !m.paused && !m.ended) { try { m.pause(); } catch (x) {} }
+    });
+  }, true);
 
   /* ---------- 1. mode switch ---------- */
   var last = { audio: -1, video: -1 };
