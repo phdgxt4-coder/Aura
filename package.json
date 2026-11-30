@@ -1,0 +1,12 @@
+{
+  "name": "aura-player",
+  "version": "3.4.1",
+  "private": true,
+  "description": "Arabic offline-first music and video player",
+  "scripts": {
+    "check": "node scripts/validate.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

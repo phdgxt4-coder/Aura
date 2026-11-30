@@ -2,7 +2,7 @@
    The shell is cached so the player opens instantly and works offline. Media
    files are never cached here: they live in IndexedDB (picked files) or on the
    device (APK), so caching them again would double the storage. */
-var VERSION = 'aura-3.4.0';
+var VERSION = 'aura-3.4.1';
 var SHELL = ['./', './index.html', './manifest.webmanifest', './aura-1.js', './aura-2.js', './feed.json', './aura-player.html', './icon.svg'];
 
 self.addEventListener('install', function (e) {
@@ -29,6 +29,9 @@ self.addEventListener('fetch', function (e) {
     e.respondWith(fetch(req).catch(function () { return caches.match(req, { ignoreSearch: true }); }));
     return;
   }
+  /* Media is intentionally not cached here. Local files already live in
+     IndexedDB, while published videos can be large and change independently. */
+  if (/\/(?:media|audio|video)\//i.test(url.pathname)) return;
   /* network first for everything, bypassing the browser's HTTP cache, so a phone
      never keeps an old build. The cached copy is only used when offline. */
   e.respondWith(fetch(req, { cache: 'no-cache' }).then(function (res) {

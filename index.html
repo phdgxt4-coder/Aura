@@ -3224,9 +3224,9 @@ html.single .player-card .stage-wrap .video-bar{display:none!important}
       Aura
     </div>
     <div class="top-actions">
-      <div class="mode-tabs">
-        <button class="mode-tab active" data-mode="audio" id="tabAudio">أغاني</button>
-        <button class="mode-tab" data-mode="video" id="tabVideo">فيديوهات</button>
+      <div class="mode-tabs" role="tablist" aria-label="نوع الوسائط">
+        <button type="button" role="tab" aria-selected="true" class="mode-tab active" data-mode="audio" id="tabAudio">أغاني</button>
+        <button type="button" role="tab" aria-selected="false" class="mode-tab" data-mode="video" id="tabVideo">فيديوهات</button>
       </div>
     </div>
   </header>

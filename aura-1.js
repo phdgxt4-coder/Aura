@@ -1,5 +1,5 @@
 /* single app version: About and Settings read it; sw.js VERSION is aura-<this> */
-window.AURA_VERSION = '3.4.0';
+window.AURA_VERSION = '3.4.1';
 /* Aura - performance core
    Picks the quality tier for this device and watches real frame cost so the
    optional decoration can switch itself off on a slow phone. No UI in here.
@@ -346,6 +346,9 @@ function updatePlayIcons() {
   albumDisk.classList.toggle('spinning', playing && currentMode === 'audio');
   playerCard.classList.toggle('playing', playing);
   document.body.classList.toggle('is-playing', playing);
+  $('btnPlay').setAttribute('aria-label', playing ? 'إيقاف مؤقت' : 'تشغيل');
+  $('btnPlay').setAttribute('aria-pressed', String(playing));
+  $('miniPlay').setAttribute('aria-label', playing ? 'إيقاف مؤقت' : 'تشغيل');
 }
 
 
@@ -354,6 +357,8 @@ function setMode(mode) {
   currentMode = mode;
   $('tabAudio').classList.toggle('active', mode === 'audio');
   $('tabVideo').classList.toggle('active', mode === 'video');
+  $('tabAudio').setAttribute('aria-selected', String(mode === 'audio'));
+  $('tabVideo').setAttribute('aria-selected', String(mode === 'video'));
   stageWrap.classList.toggle('music', mode === 'audio');
   stageWrap.classList.toggle('cinema', mode === 'video');
   $('lyricsActions').style.display = mode === 'audio' ? 'flex' : 'none';
