@@ -3190,6 +3190,15 @@ html.single .stage-wrap.cinema .vp-seek::before,html.single .stage-wrap.cinema .
 html.single .stage-wrap.cinema .vp-fill{right:0;left:auto}
 html.single .stage-wrap.cinema .vp-thumb{left:auto;right:var(--p,0%);margin-left:0;margin-right:-7px}
 .sg-menu .sg-it:nth-child(odd):last-child{grid-column:1/-1}
+/* v3.4 */
+.vp-fs{display:none}
+html.single .stage-wrap.cinema .vp-fs{display:grid;place-items:center;position:absolute;left:10px;top:6px;z-index:4;width:34px;height:34px;border:0;border-radius:50%;color:#fff;background:rgba(0,0,0,.45);opacity:0;transition:opacity .2s;pointer-events:none}
+html.single .stage-wrap.cinema.bar-on .vp-fs{opacity:1;pointer-events:auto}
+.vp-fs svg{width:18px;height:18px}
+.stage-wrap:fullscreen{background:#000;width:100vw;height:100vh}
+.stage-wrap:fullscreen video{width:100%;height:100%;object-fit:contain}
+html.single .toast-stack{top:auto;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column-reverse;align-items:center}
+html.single .player-card .stage-wrap .video-bar{display:none!important}
 
 </style>
 </head>
