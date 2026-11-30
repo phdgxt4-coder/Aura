@@ -1030,7 +1030,7 @@ var AuraMotion = (function () {
 (function () {
   'use strict';
 
-  var VERSION = window.AURA_VERSION || '2.5.3';
+  var VERSION = window.AURA_VERSION || '2.6.0';
   var root = document.documentElement;
   var page = null, open = false, lastFocus = null, inerted = [];
 
@@ -2097,4 +2097,135 @@ var AuraMotion = (function () {
     });
   }
   addFinderButtons();
+})();
+
+;
+/* Aura - Home.
+   Everything here comes from the user's own library on the device and the cached
+   developer feed. Nothing is invented and nothing leaves the phone. */
+(function () {
+  'use strict';
+  var FEED_KEY = 'aura_feed_cache_v1';
+  var HIST = 'searchHist';
+
+  function esc(s) { return window.escapeHtml ? escapeHtml(String(s == null ? '' : s)) : String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function hue(s) { var h = 0; s = String(s || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
+  function greet() {
+    var h = new Date().getHours();
+    return h < 5 ? 'سهران؟' : h < 12 ? 'صباح الخير' : h < 17 ? 'أهلاً بيك' : h < 21 ? 'مساء الخير' : 'ليلة هادية';
+  }
+  function cover(it) {
+    var src = it.thumb || it.cover; src = src ? (window.safeImgSrc ? safeImgSrc(src) : src) : '';
+    if (src) return '<img src="' + src + '" alt="" loading="lazy" decoding="async"/>';
+    var h = hue(it.name);
+    return '<span class="hm-ph" style="background:linear-gradient(145deg,hsl(' + h + ' 65% 45%),hsl(' + ((h + 50) % 360) + ' 60% 28%))">' +
+      (it.isVideo ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg>') + '</span>';
+  }
+  function card(it) {
+    var i = playlist.indexOf(it);
+    return '<button type="button" class="hm-card" data-i="' + i + '" aria-label="' + esc('تشغيل ' + it.name) + '">' +
+      '<span class="hm-art">' + cover(it) + '</span><b>' + esc(it.name) + '</b><small>' + esc(it.artist || (it.isVideo ? 'فيديو' : 'صوت')) + '</small></button>';
+  }
+  function rail(title, cards, extra) {
+    if (!cards.length) return '';
+    return '<section class="hm-sec"><h3>' + title + '</h3><div class="hm-rail" role="list">' + cards.join('') + '</div>' + (extra || '') + '</section>';
+  }
+  function row(it) {
+    var i = playlist.indexOf(it);
+    return '<li class="lib-row' + (i === currentIndex ? ' active' : '') + '" data-i="' + i + '" tabindex="0" role="option"><span class="lib-thumb">' + cover(it) + '</span>' +
+      '<span class="lib-meta"><b>' + esc(it.name) + '</b><small>' + esc(it.artist || (it.isVideo ? 'فيديو' : 'صوت')) + '</small></span></li>';
+  }
+  function feedItems() {
+    try {
+      var c = JSON.parse(localStorage.getItem(FEED_KEY));
+      return (c && Array.isArray(c.items) ? c.items : []).filter(function (x) { return x && x.type === 'video' && x.thumb; }).slice(0, 12);
+    } catch (e) { return []; }
+  }
+  function byKeys(keys) {
+    var m = {}; playlist.forEach(function (it) { m[AuraData.key(it)] = it; });
+    return keys.map(function (k) { return m[k]; }).filter(Boolean);
+  }
+
+  function sections() {
+    var d = AuraData, out = '';
+    var recent = byKeys(d.recentKeys()).slice(0, 12);
+    var favs = playlist.filter(function (it) { return d.isFav(it); }).slice(0, 12);
+    var counts = {}; d.stats().top.forEach(function (t) { counts[t.key] = t.count; });
+    var top = playlist.filter(function (it) { return counts[d.key(it)]; }).sort(function (a, b) { return counts[d.key(b)] - counts[d.key(a)]; }).slice(0, 12);
+    var songs = playlist.filter(function (it) { return !it.isVideo; }).slice(0, 20);
+    var vids = playlist.filter(function (it) { return it.isVideo; }).slice(0, 20);
+    out += rail('كمّل من هنا', recent.map(card));
+    out += rail('المفضلة', favs.map(card));
+    out += rail('الأكثر تشغيلاً', top.map(card));
+    out += rail('أغانيك', songs.map(card));
+    out += rail('فيديوهاتك', vids.map(card));
+    var fd = feedItems();
+    if (fd.length) {
+      out += '<section class="hm-sec"><h3>جديد من المطوّر</h3><div class="hm-rail">' + fd.map(function (x) {
+        return '<button type="button" class="hm-card hm-feed" data-feed="1" aria-label="' + esc('فتح ' + (x.title || 'فيديو')) + '"><span class="hm-art"><img src="' + esc(x.thumb) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"/></span><b>' + esc(x.title || 'فيديو') + '</b><small>فيديو</small></button>';
+      }).join('') + '</div></section>';
+    }
+    if (!playlist.length) {
+      out = '<div class="hm-empty"><b>مكتبتك فاضية لسه</b><p>ضيف أغاني أو فيديوهات من موبايلك وهتظهر هنا. كل حاجة بتفضل على جهازك.</p>' +
+        '<button type="button" class="au-about-btn" data-add="1">ضيف ملفات</button></div>' + out;
+    }
+    return out;
+  }
+
+  function open() {
+    var hist = AuraData.setting(HIST, []); if (!Array.isArray(hist)) hist = [];
+    var last = byKeys(AuraData.recentKeys())[0];
+    AuraSheet.open({
+      title: 'الرئيسية', wide: true,
+      html: '<div class="hm"><div class="hm-hero"><p>' + greet() + '</p><h2>مساحتك الصوتية تبدأ من هنا</h2>' +
+        (last ? '<button type="button" class="hm-resume" data-i="' + playlist.indexOf(last) + '">كمّل: ' + esc(last.name) + '</button>' : '') + '</div>' +
+        '<div class="lib-search hm-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
+        '<input type="search" placeholder="دوّر في أغانيك وفيديوهاتك" aria-label="بحث" dir="auto" enterkeyhint="search"/></div>' +
+        '<div class="hm-hist chips" hidden></div><div class="hm-chips chips" role="tablist" hidden>' +
+        '<button class="chip on" data-f="all" type="button">الكل</button><button class="chip" data-f="audio" type="button">أغاني</button><button class="chip" data-f="video" type="button">فيديوهات</button></div>' +
+        '<div class="hm-body"></div></div>',
+      onMount: function (api) {
+        var body = api.body.querySelector('.hm-body'), input = api.body.querySelector('.hm-search input');
+        var chipsEl = api.body.querySelector('.hm-chips'), histEl = api.body.querySelector('.hm-hist');
+        var f = 'all', q = '';
+        function paintHist() {
+          var h = AuraData.setting(HIST, []); if (!Array.isArray(h)) h = [];
+          histEl.hidden = !h.length || !!q;
+          histEl.innerHTML = h.length ? h.map(function (t) { return '<button class="chip" type="button" data-h="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '<button class="chip" type="button" data-clear="1">مسح</button>' : '';
+        }
+        function paint() {
+          chipsEl.hidden = !q;
+          if (!q) { body.innerHTML = sections(); paintHist(); return; }
+          histEl.hidden = true;
+          var res = playlist.filter(function (it) {
+            if (f === 'audio' && it.isVideo) return false; if (f === 'video' && !it.isVideo) return false;
+            return ((it.name || '') + ' ' + (it.artist || '') + ' ' + (it.album || '')).toLowerCase().indexOf(q) >= 0;
+          });
+          body.innerHTML = res.length ? '<ul class="lib-list" role="listbox">' + res.map(row).join('') + '</ul>' : '<p class="lib-empty">مفيش نتائج للبحث. جرّب اسم تاني.</p>';
+        }
+        function remember() {
+          if (q.length < 2) return;
+          var h = AuraData.setting(HIST, []); if (!Array.isArray(h)) h = [];
+          h = [q].concat(h.filter(function (x) { return x !== q; })).slice(0, 8);
+          AuraData.setSetting(HIST, h);
+        }
+        var t = 0;
+        input.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { q = input.value.trim().toLowerCase(); paint(); }, 120); });
+        input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); q = input.value.trim().toLowerCase(); remember(); paint(); } });
+        api.body.addEventListener('click', function (e) {
+          var c = e.target.closest('[data-f]');
+          if (c) { f = c.getAttribute('data-f'); [].forEach.call(chipsEl.children, function (x) { x.classList.toggle('on', x === c); }); paint(); return; }
+          var h = e.target.closest('[data-h]');
+          if (h) { input.value = h.getAttribute('data-h'); q = input.value.toLowerCase(); paint(); return; }
+          if (e.target.closest('[data-clear]')) { AuraData.setSetting(HIST, []); paintHist(); return; }
+          if (e.target.closest('[data-add]')) { api.close(); if (window.openUploadSheet) openUploadSheet(); return; }
+          if (e.target.closest('[data-feed]')) { api.close(); if (window.openDiscover) openDiscover(); return; }
+          var r = e.target.closest('[data-i]');
+          if (r) { var i = +r.getAttribute('data-i'); if (i >= 0 && playlist[i]) { remember(); api.close(); playIndex(i); } }
+        });
+        paint();
+      }
+    });
+  }
+  window.openHome = open;
 })();
