@@ -2434,7 +2434,7 @@ var AuraMotion = (function () {
     });
   }
   function scan() {
-    if (busy || !window.playlist) return;
+    if (busy || !Array.isArray(playlist)) return;
     var it = playlist.filter(function (x) { return x && x.isVideo && !x.thumb && !x.cover && !x._pt && x.url; })[0];
     if (!it) return;
     busy = true; it._pt = 1;
@@ -2564,8 +2564,8 @@ var AuraMotion = (function () {
   });
   card.appendChild(empty);
   function paintEmpty() {
-    if (!single() || !window.playlist) return;
-    var vm = window.currentMode === 'video';
+    if (!single() || !Array.isArray(playlist)) return;
+    var vm = currentMode === 'video';
     var has = playlist.some(function (x) { return !!x.isVideo === vm; });
     empty.hidden = has;
     var b = empty.querySelector('b'), p = empty.querySelector('p');

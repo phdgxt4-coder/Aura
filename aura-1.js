@@ -1,5 +1,5 @@
 /* single app version: About and Settings read it; sw.js VERSION is aura-<this> */
-window.AURA_VERSION = '3.4.2';
+window.AURA_VERSION = '3.4.3';
 /* Aura - performance core
    Picks the quality tier for this device and watches real frame cost so the
    optional decoration can switch itself off on a slow phone. No UI in here.
@@ -3319,6 +3319,12 @@ listenMedia('loadedmetadata', function () {
   'use strict';
   var wrap = document.getElementById('earthWidget'), cv = document.getElementById('earthCanvas');
   if (!wrap || !cv) return;
+  /* Decorative WebGL is opt-in: it downloads four large textures and can
+     stall or crash older mobile GPUs. Enable explicitly with ?earth=1. */
+  if (!/[?&]earth=1(?:&|$)/.test(location.search)) {
+    wrap.hidden = true; wrap.style.display = 'none';
+    return;
+  }
   /* Decorative only, and it pulls four textures from a CDN: skip it on phones and
      on low-power devices so the player never waits on a third-party download. */
   if (document.documentElement.classList.contains('phone') ||
