@@ -31,6 +31,13 @@ for (const icon of manifest.icons || []) {
   try { await access(icon.src); } catch { fail(`Manifest icon is missing: ${icon.src}`); }
 }
 
+for (const icon of manifest.icons || []) {
+  const path = `./${icon.src.replace(/^\.\//, '')}`;
+  if (!sw.includes(`'${path}'`) && !sw.includes(`"${path}"`)) {
+    fail(`PWA icon is not precached by sw.js: ${icon.src}`);
+  }
+}
+
 const feed = JSON.parse(await readFile('feed.json', 'utf8'));
 for (const item of feed.items || []) {
   for (const field of ['src', 'thumb']) {
